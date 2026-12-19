@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
   FlatList,
   Image,
   ImageBackground,
@@ -23,9 +21,15 @@ import {
 } from 'firebase/firestore';
 
 import { auth, db } from '../../../firebaseConfig';
+import { notify } from '@/components/ui/alert-host';
+import { BackButton } from '@/components/ui/BackButton';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
 import { colors } from '@/constants/rentify-theme';
+import { isListed } from '@/domain/catalog';
+import { formatPesoWhole } from '@/domain/money';
 import type { Booking, CartItem, Item, UserRole } from '@/types';
 
 type ShopProfile = {
@@ -44,11 +48,8 @@ type SortMode = 'Popular' | 'Latest' | 'Top Sales' | 'Price';
 
 const shopTabs: ShopTab[] = ['Shop', 'Products', 'Categories', 'Reviews'];
 const sortModes: SortMode[] = ['Popular', 'Latest', 'Top Sales', 'Price'];
-const accent = colors.primary;
+const accent = colors.primaryDark;
 
-function money(value: number) {
-  return `₱${Number.isFinite(value) ? value.toFixed(0) : '0'}`;
-}
 
 function getRentalCount(bookings: Booking[], itemId: string) {
   return bookings
@@ -74,6 +75,8 @@ export default function ShopProfileScreen() {
   const [items, setItems] = useState<Item[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadCount, setReloadCount] = useState(0);
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState<ShopTab>('Products');
   const [sortMode, setSortMode] = useState<SortMode>('Popular');
@@ -101,10 +104,10 @@ export default function ShopProfileScreen() {
       (error) => {
         console.error('Could not check shop profile access:', error);
         setRoleLoading(false);
-        Alert.alert('Profile unavailable', 'We could not verify your account role.');
+        setLoadError(true);
       },
     );
-  }, [user]);
+  }, [user, reloadCount]);
 
   useEffect(() => {
     if (!roleLoading && role && role !== 'customer') {
@@ -121,19 +124,24 @@ export default function ShopProfileScreen() {
       },
       (error) => {
         console.error('Could not load shop profile:', error);
-        Alert.alert('Shop unavailable', 'We could not load this shop profile.');
+        setLoadError(true);
       },
     );
     const unsubscribeItems = onSnapshot(
       query(collection(db, 'items'), where('shopId', '==', id)),
       (snapshot) => {
-        setItems(snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() }) as Item));
+        setItems(
+          snapshot.docs
+            .map((entry) => ({ id: entry.id, ...entry.data() }) as Item)
+            .filter(isListed),
+        );
+        setLoadError(false);
         setLoading(false);
       },
       (error) => {
         console.error('Could not load shop products:', error);
+        setLoadError(true);
         setLoading(false);
-        Alert.alert('Products unavailable', 'We could not load this shop’s listings.');
       },
     );
     const unsubscribeBookings = onSnapshot(
@@ -150,7 +158,7 @@ export default function ShopProfileScreen() {
       unsubscribeItems();
       unsubscribeBookings();
     };
-  }, [id, role]);
+  }, [id, role, reloadCount]);
 
   const shopName = shop?.shopName || shop?.name || 'Rental shop';
   const filteredItems = useMemo(() => {
@@ -222,10 +230,16 @@ export default function ShopProfileScreen() {
     </View>
   );
 
+  const retry = () => {
+    setLoading(true);
+    setLoadError(false);
+    setReloadCount((count) => count + 1);
+  };
+
   if (roleLoading) {
     return (
       <Screen style={styles.centered}>
-        <ActivityIndicator size="large" color={accent} />
+        <Loading fullScreen message="Loading this shop…" />
       </Screen>
     );
   }
@@ -273,14 +287,9 @@ export default function ShopProfileScreen() {
             >
               <View style={styles.coverOverlay} />
               <View style={styles.topBar}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Go back"
-                  onPress={() => router.back()}
-                  style={styles.headerIconButton}
-                >
-                  <Ionicons name="arrow-back" size={22} color="#FFF" />
-                </Pressable>
+                <View style={styles.headerIconButton}>
+                  <BackButton tint="#FFF" size={22} />
+                </View>
                 <View style={styles.searchBar}>
                   <Ionicons name="search-outline" size={17} color={colors.muted} />
                   <TextInput
@@ -297,7 +306,7 @@ export default function ShopProfileScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="More shop options"
                   onPress={() =>
-                    Alert.alert(shopName, 'More shop options will be available soon.')
+                    notify(shopName, 'More shop options will be available soon.')
                   }
                   style={styles.headerIconButton}
                 >
@@ -347,7 +356,7 @@ export default function ShopProfileScreen() {
                 <Pressable
                   accessibilityRole="button"
                   onPress={() =>
-                    Alert.alert('Chat', 'Shop chat is not available yet.')
+                    notify('Chat', 'Shop chat is not available yet.')
                   }
                   style={[styles.actionButton, styles.chatButton]}
                 >
@@ -412,7 +421,13 @@ export default function ShopProfileScreen() {
         }
         ListEmptyComponent={
           loading ? (
-            <ActivityIndicator size="large" color={accent} style={styles.loader} />
+            <Loading message="Loading this shop’s rentals…" />
+          ) : loadError ? (
+            <ErrorState
+              title="Shop unavailable"
+              message="We could not load this shop. Check your connection and try again."
+              onRetry={retry}
+            />
           ) : (
             <View style={styles.empty}>
               <EmptyState
@@ -462,7 +477,7 @@ export default function ShopProfileScreen() {
                 <View style={styles.productDetails}>
                   <Text style={styles.productTitle} numberOfLines={2}>{item.name}</Text>
                   <View style={styles.priceRow}>
-                    <Text style={styles.price}>{money(item.price)}</Text>
+                    <Text style={styles.price}>{formatPesoWhole(item.price)}</Text>
                     <Text style={styles.discount}>RENT</Text>
                   </View>
                   <View style={styles.productMetrics}>
@@ -642,7 +657,6 @@ const styles = StyleSheet.create({
   productMetrics: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   productMetricText: { color: colors.muted, fontSize: 10 },
   reviewCount: { color: colors.muted, fontSize: 9 },
-  loader: { marginTop: 44 },
   empty: { paddingHorizontal: 20, paddingTop: 22 },
   stickyTabsOverlay: {
     position: 'absolute',

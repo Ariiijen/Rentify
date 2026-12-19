@@ -32,7 +32,8 @@
           "image": "./assets/images/rentify-mark.png",
           "imageWidth": 190
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,

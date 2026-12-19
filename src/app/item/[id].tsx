@@ -1,24 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
 
 import { auth, db } from '../../../firebaseConfig';
+import { PhotoCarousel } from '@/components/photo-carousel';
+import { notify, showAlert } from '@/components/ui/alert-host';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
-import { colors } from '@/constants/rentify-theme';
+import { colors, palette, radius, spacing } from '@/constants/rentify-theme';
+import { formatPeso } from '@/domain/money';
 import type { CartItem, Item, ItemStatus, UserRole } from '@/types';
 
 const statuses: ItemStatus[] = [
@@ -40,9 +36,6 @@ const sizeGuides = [
   { size: 'XL', bust: '103–110', waist: '85–92', hips: '109–116' },
 ];
 
-function money(value: number) {
-  return `₱${Number.isFinite(value) ? value.toFixed(2) : '0.00'}`;
-}
 
 export default function ItemDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -53,6 +46,8 @@ export default function ItemDetailScreen() {
   const [selectedSize, setSelectedSize] = useState('');
   const [loading, setLoading] = useState(true);
   const [roleLoading, setRoleLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadCount, setReloadCount] = useState(0);
   const [adding, setAdding] = useState(false);
   const [updating, setUpdating] = useState(false);
 
@@ -74,15 +69,16 @@ export default function ItemDetailScreen() {
               : ['S', 'M', 'L', 'XL'];
           return availableSizes.includes(current) ? current : availableSizes[0];
         });
+        setLoadError(false);
         setLoading(false);
       },
       (error) => {
         console.error('Could not load rental item:', error);
+        setLoadError(true);
         setLoading(false);
-        Alert.alert('Item unavailable', 'We could not load this rental item.');
       },
     );
-  }, [id]);
+  }, [id, reloadCount]);
 
   useEffect(() => {
     if (!user) return;
@@ -96,10 +92,10 @@ export default function ItemDetailScreen() {
       (error) => {
         console.error('Could not load item viewer role:', error);
         setRoleLoading(false);
-        Alert.alert('Account unavailable', 'We could not determine your account role.');
+        setLoadError(true);
       },
     );
-  }, [user]);
+  }, [user, reloadCount]);
 
   useEffect(() => {
     if (!item?.shopId) return;
@@ -134,7 +130,7 @@ export default function ItemDetailScreen() {
 
   const addToCart = async () => {
     if (!user || !item) {
-      Alert.alert('Sign in required', 'Sign in to add a rental to your cart.');
+      notify('Sign in required', 'Sign in to add a rental to your cart.');
       return;
     }
     setAdding(true);
@@ -145,13 +141,15 @@ export default function ItemDetailScreen() {
         ? (snapshot.data()?.items as CartItem[])
         : [];
       if (existing.some((entry) => entry.itemId === item.id)) {
-        Alert.alert('Already in your cart', 'This item is already in your rental cart.');
+        notify('Already in your cart', 'This item is already in your rental cart.');
         return;
       }
 
       const cartItem: CartItem = {
         itemId: item.id,
         name: item.name,
+        // Carried so checkout can resolve this type's late-fee and buffer rules.
+        type: typeof item.type === 'string' ? item.type : '',
         price: item.price,
         deposit: item.deposit ?? 0,
         photoUrl: item.photoUrl ?? '',
@@ -159,6 +157,7 @@ export default function ItemDetailScreen() {
         startDate: '',
         endDate: '',
         size: selectedSize,
+        setPieces: item.setPieces ?? [],
       };
       const items = [...existing, cartItem];
       await setDoc(
@@ -170,16 +169,15 @@ export default function ItemDetailScreen() {
         },
         { merge: true },
       );
-      Alert.alert('Added to cart', `${item.name} has been added to your cart.`, [
-        { text: 'Keep browsing', style: 'cancel' },
-        {
-          text: 'View cart',
-          onPress: () => router.push('/(tabs)/(customer)/cart' as Href),
-        },
-      ]);
+      const viewCart = await showAlert(
+        'Added to cart',
+        `${item.name} has been added to your cart.`,
+        [{ label: 'Keep browsing', cancel: true }, { label: 'View cart' }],
+      );
+      if (viewCart === 1) router.push('/(tabs)/(customer)/cart' as Href);
     } catch (error) {
       console.error('Could not add item to cart:', error);
-      Alert.alert('Could not add item', 'Please try again.');
+      notify('Could not add item', 'Please try again.');
     } finally {
       setAdding(false);
     }
@@ -192,44 +190,57 @@ export default function ItemDetailScreen() {
       await setDoc(doc(db, 'items', id), { status }, { merge: true });
     } catch (error) {
       console.error('Could not update item status:', error);
-      Alert.alert('Status not updated', 'Please try changing the status again.');
+      notify('Status not updated', 'Please try changing the status again.');
     } finally {
       setUpdating(false);
     }
   };
 
   if (loading || roleLoading) {
+    return <Loading fullScreen message="Loading this piece…" />;
+  }
+
+  if (loadError) {
     return (
-      <Screen style={styles.centered}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </Screen>
+      <ErrorState
+        fullScreen
+        title="Item unavailable"
+        message="We could not load this rental. Check your connection and try again."
+        onRetry={() => {
+          setLoading(true);
+          setRoleLoading(true);
+          setLoadError(false);
+          setReloadCount((count) => count + 1);
+        }}
+      />
     );
   }
 
   if (!item || !role) {
     return (
-      <Screen style={styles.centered}>
-        <Ionicons name="shirt-outline" size={38} color={colors.primary} />
-        <Text style={styles.notFound}>This item could not be found.</Text>
-      </Screen>
+      <ErrorState
+        fullScreen
+        title="Item not found"
+        message="This item is no longer listed. It may have been removed by the shop."
+      />
     );
   }
+
+  // Older documents only have photoUrl; newer ones carry the full gallery.
+  const photos = (item.photoUrls?.length ? item.photoUrls : [item.photoUrl]).filter(
+    (uri): uri is string => Boolean(uri),
+  );
+  const setPieces = item.setPieces?.filter((piece) => piece.trim().length > 0) ?? [];
 
   return (
     <Screen style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
-        {item.photoUrl ? (
-          <Image source={{ uri: item.photoUrl }} style={styles.heroImage} resizeMode="cover" />
-        ) : (
-          <View style={styles.hero}>
-            <Ionicons name="shirt-outline" size={72} color={colors.primary} />
-          </View>
-        )}
+        <PhotoCarousel photos={photos} />
 
         <View style={styles.detailsContent}>
         <Card style={styles.card}>
-          <Text style={styles.type}>{item.type}</Text>
           <Text style={styles.name}>{item.name}</Text>
+          <Text style={styles.type}>{item.type}</Text>
           {role === 'customer' && item.shopId ? (
             <Pressable
               accessibilityRole="link"
@@ -242,81 +253,99 @@ export default function ItemDetailScreen() {
               }
               style={styles.shopLink}
             >
-              <Ionicons name="storefront-outline" size={16} color={colors.primary} />
+              <Ionicons name="storefront-outline" size={16} color={colors.primaryDark} />
               <Text style={styles.shopLinkText}>{shopName || 'View shop'}</Text>
               <Ionicons name="chevron-forward" size={15} color={colors.muted} />
             </Pressable>
           ) : null}
+
+          {setPieces.length > 0 ? (
+            <View style={styles.chipRow}>
+              {setPieces.map((piece) => (
+                <View key={piece} style={styles.chip}>
+                  <Text style={styles.chipText}>{piece}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+
           {item.color ? <Text style={styles.detail}>Color: {item.color}</Text> : null}
-          <View style={styles.metrics}>
-            <View style={styles.metric}>
-              <Text style={styles.metricLabel}>RENTAL PRICE</Text>
-              <Text style={styles.metricValue}>{money(item.price)} / day</Text>
-            </View>
-            <View style={styles.metric}>
-              <Text style={styles.metricLabel}>REFUNDABLE DEPOSIT</Text>
-              <Text style={styles.metricValue}>{money(item.deposit)}</Text>
-            </View>
-          </View>
+
+          <Text style={styles.priceLine}>
+            <Text style={styles.rate}>{formatPeso(item.price)}</Text> per day
+            {' + '}
+            {formatPeso(item.deposit)} deposit
+          </Text>
+
           {role === 'customer' ? (
-            <View style={styles.availability}>
-              <View
-                style={[
-                  styles.statusDot,
-                  { backgroundColor: item.status === 'available' ? colors.success : colors.warning },
-                ]}
-              />
-              <Text style={styles.detail}>
-                {item.status === 'available'
-                  ? 'Available to rent'
-                  : statusLabels[item.status] ?? 'Unavailable'}
-              </Text>
-            </View>
+            <Text style={styles.detail}>
+              {item.status === 'available' ? (
+                <>
+                  <Text style={styles.availableWord}>Available.</Text> Your dates are confirmed
+                  when the booking is made.
+                </>
+              ) : (
+                <>
+                  <Text style={styles.unavailableWord}>Not available.</Text> This piece is in{' '}
+                  {(statusLabels[item.status] ?? 'use').toLowerCase()}.
+                </>
+              )}
+            </Text>
+          ) : null}
+
+          {setPieces.length > 0 ? (
+            <Text style={styles.fineprint}>
+              Staff tick these pieces off at pick-up and again when you return the set, so bring
+              every piece back to get your deposit.
+            </Text>
           ) : null}
         </Card>
 
         {role === 'customer' ? (
           <>
-            <Text style={styles.sectionTitle}>Choose your size</Text>
-            <Text style={styles.statusHint}>Select a size to add this item to your cart.</Text>
-            <View style={styles.sizeList}>
-              {availableSizes.map((size) => (
-                <Button
-                  key={size}
-                  title={size}
-                  variant={selectedSize === size ? 'primary' : 'secondary'}
-                  onPress={() => setSelectedSize(size)}
-                  style={styles.sizeButton}
-                />
-              ))}
-            </View>
-
-            <Card style={styles.guideCard}>
-              <Text style={styles.guideTitle}>Size guide <Text style={styles.guideUnit}>(cm)</Text></Text>
-              <View style={styles.tableHeader}>
-                <Text style={[styles.tableCell, styles.tableHeading]}>Size</Text>
-                <Text style={[styles.tableCell, styles.tableHeading]}>Bust</Text>
-                <Text style={[styles.tableCell, styles.tableHeading]}>Waist</Text>
-                <Text style={[styles.tableCell, styles.tableHeading]}>Hips</Text>
+            <Card style={styles.card}>
+              <Text style={styles.panelTitle}>Choose your size</Text>
+              <View style={styles.sizeList}>
+                {availableSizes.map((size) => (
+                  <Button
+                    key={size}
+                    title={size}
+                    variant={selectedSize === size ? 'primary' : 'secondary'}
+                    onPress={() => setSelectedSize(size)}
+                    style={styles.sizeButton}
+                  />
+                ))}
               </View>
-              {sizeGuides.map((row) => (
-                <View key={row.size} style={styles.tableRow}>
-                  <Text style={styles.tableCell}>{row.size}</Text>
-                  <Text style={styles.tableCell}>{row.bust}</Text>
-                  <Text style={styles.tableCell}>{row.waist}</Text>
-                  <Text style={styles.tableCell}>{row.hips}</Text>
+
+              <View style={styles.guideBox}>
+                <Text style={styles.guideTitle}>
+                  Size guide <Text style={styles.guideUnit}>(cm)</Text>
+                </Text>
+                <View style={styles.tableHeader}>
+                  <Text style={[styles.tableCell, styles.tableHeading]}>Size</Text>
+                  <Text style={[styles.tableCell, styles.tableHeading]}>Bust</Text>
+                  <Text style={[styles.tableCell, styles.tableHeading]}>Waist</Text>
+                  <Text style={[styles.tableCell, styles.tableHeading]}>Hips</Text>
                 </View>
-              ))}
-              <Text style={styles.guideNote}>
-                Please check the item&apos;s listed size with the shop if you need a specific fit.
-              </Text>
+                {sizeGuides.map((row) => (
+                  <View key={row.size} style={styles.tableRow}>
+                    <Text style={styles.tableCell}>{row.size}</Text>
+                    <Text style={styles.tableCell}>{row.bust}</Text>
+                    <Text style={styles.tableCell}>{row.waist}</Text>
+                    <Text style={styles.tableCell}>{row.hips}</Text>
+                  </View>
+                ))}
+                <Text style={styles.guideNote}>
+                  Please check the item&apos;s listed size with the shop if you need a specific fit.
+                </Text>
+              </View>
             </Card>
 
-            <Card style={styles.reviewsCard}>
+            <Card style={styles.card}>
               <View style={styles.reviewHeading}>
-                <Text style={styles.guideTitle}>Reviews</Text>
+                <Text style={styles.panelTitle}>Reviews</Text>
                 <View style={styles.rating}>
-                  <Ionicons name="star" size={15} color="#E5A42B" />
+                  <Ionicons name="star" size={15} color={colors.warning} />
                   <Text style={styles.ratingText}>—</Text>
                 </View>
               </View>
@@ -334,8 +363,8 @@ export default function ItemDetailScreen() {
           </>
         ) : isOwner ? (
           <>
-            <Text style={styles.sectionTitle}>Rental status</Text>
-            <Text style={styles.statusHint}>Update availability for your customers.</Text>
+            <Text style={styles.panelTitle}>Rental status</Text>
+            <Text style={styles.guideNote}>Update availability for your customers.</Text>
             <Button
               title="Edit Item"
               icon="create-outline"
@@ -359,7 +388,7 @@ export default function ItemDetailScreen() {
             </View>
           </>
         ) : (
-          <Card style={styles.reviewsCard}>
+          <Card style={styles.card}>
             <Text style={styles.guideNote}>Shop owners can manage only items in their inventory.</Text>
           </Card>
         )}
@@ -373,46 +402,25 @@ const styles = StyleSheet.create({
   screen: {
     paddingHorizontal: 0,
   },
-  centered: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-  },
   content: {
     paddingBottom: 28,
   },
   detailsContent: {
-    paddingHorizontal: 18,
-    paddingTop: 16,
-    gap: 8,
-  },
-  hero: {
-    width: '100%',
-    height: 400,
-    backgroundColor: colors.lavender,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroImage: {
-    width: '100%',
-    height: 400,
-    backgroundColor: colors.lavender,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    gap: spacing.md,
   },
   card: {
-    gap: 6,
+    gap: spacing.sm,
   },
   type: {
-    color: colors.primary,
-    fontSize: 12,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.7,
+    color: colors.muted,
+    fontSize: 13,
   },
   name: {
     color: colors.text,
-    fontSize: 24,
-    fontWeight: '800',
-    marginBottom: 5,
+    fontSize: 20,
+    fontWeight: '700',
   },
   shopLink: {
     minHeight: 42,
@@ -420,74 +428,53 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 7,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
+    borderTopColor: colors.hairlineSoft,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-    marginVertical: 3,
+    borderBottomColor: colors.hairlineSoft,
   },
-  shopLinkText: { flex: 1, color: colors.primary, fontSize: 13, fontWeight: '700' },
+  shopLinkText: { flex: 1, color: colors.primaryDark, fontSize: 13, fontWeight: '600' },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  chip: {
+    borderRadius: radius.sharp,
+    backgroundColor: palette.reserved,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+  },
+  chipText: { color: colors.text, fontSize: 12, fontWeight: '600' },
   detail: {
-    color: colors.muted,
-    fontSize: 13,
-  },
-  metrics: {
-    flexDirection: 'row',
-    gap: 14,
-    marginTop: 11,
-  },
-  metric: {
-    flex: 1,
-    gap: 5,
-  },
-  metricLabel: {
-    color: colors.muted,
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  metricValue: {
     color: colors.text,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  availability: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    marginTop: 10,
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  sectionTitle: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: '700',
-    marginTop: 17,
-  },
-  statusHint: {
-    color: colors.muted,
     fontSize: 13,
-    marginTop: -5,
+    lineHeight: 20,
+  },
+  priceLine: { color: colors.text, fontSize: 14 },
+  // `booked` pink is a fill; the darker stop carries it as text.
+  rate: { color: colors.primaryDark, fontWeight: '700' },
+  availableWord: { color: colors.success, fontWeight: '700' },
+  unavailableWord: { color: colors.danger, fontWeight: '700' },
+  fineprint: { color: colors.muted, fontSize: 11, lineHeight: 17 },
+  panelTitle: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '700',
   },
   sizeList: {
     flexDirection: 'row',
-    gap: 9,
-    marginTop: 7,
+    gap: spacing.sm,
   },
   sizeButton: {
     flex: 1,
-    minHeight: 46,
+    minHeight: 42,
   },
-  guideCard: {
-    marginTop: 13,
-    gap: 11,
+  guideBox: {
+    borderWidth: 1,
+    borderColor: colors.hairlineSoft,
+    borderRadius: radius.sharp,
+    padding: spacing.md,
+    gap: spacing.sm,
   },
   guideTitle: {
     color: colors.text,
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '700',
   },
   guideUnit: {
@@ -497,13 +484,13 @@ const styles = StyleSheet.create({
   },
   tableHeader: {
     flexDirection: 'row',
-    paddingVertical: 7,
+    paddingBottom: 6,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.hairlineSoft,
   },
   tableRow: {
     flexDirection: 'row',
-    paddingVertical: 6,
+    paddingVertical: 5,
   },
   tableCell: {
     flex: 1,
@@ -519,10 +506,6 @@ const styles = StyleSheet.create({
     color: colors.muted,
     fontSize: 12,
     lineHeight: 18,
-  },
-  reviewsCard: {
-    marginTop: 5,
-    gap: 10,
   },
   reviewHeading: {
     flexDirection: 'row',
@@ -551,9 +534,5 @@ const styles = StyleSheet.create({
   statusButton: {
     minHeight: 44,
     paddingHorizontal: 13,
-  },
-  notFound: {
-    color: colors.muted,
-    fontSize: 15,
   },
 });

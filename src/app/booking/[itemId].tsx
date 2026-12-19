@@ -1,35 +1,48 @@
 import { useEffect, useState } from 'react';
-import {
-  Alert,
-  ScrollView,
-  StyleSheet,
-  Text,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import type { Href } from 'expo-router';
-import { addDoc, collection, doc, getDocs, onSnapshot, query, serverTimestamp, where } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 
 import { auth, db } from '../../../firebaseConfig';
+import { notify, showAlert } from '@/components/ui/alert-host';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { DateField } from '@/components/ui/DateField';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
-import { TextField } from '@/components/ui/TextField';
 import { colors } from '@/constants/rentify-theme';
-import type { Booking } from '@/types';
-
-function isValidDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
+import { categoryLabel } from '@/domain/categories';
+import {
+  createBooking,
+  InvalidBookingError,
+  UnavailableError,
+} from '@/domain/bookings';
+import { formatPeso, formatPesoPerDay } from '@/domain/money';
+import {
+  RETURN_GRACE_DAYS,
+  rentalDays,
+  returnDeadline,
+  rulesForType,
+} from '@/domain/rules';
+import { formatDisplayDate, isValidDateKey } from '@/domain/dates';
+import { useTypeRules } from '@/hooks/use-type-rules';
+import type { Item } from '@/types';
 
 export default function BookingScreen() {
   const { itemId } = useLocalSearchParams<{ itemId: string }>();
+  const { rules: typeRules } = useTypeRules();
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [saving, setSaving] = useState(false);
   const [role, setRole] = useState<string | null>(null);
   const [roleLoading, setRoleLoading] = useState(true);
+  const [item, setItem] = useState<Item | null>(null);
+  // Nothing to load without an id, so do not start in a loading state.
+  const [itemLoading, setItemLoading] = useState(Boolean(itemId));
+  const [loadError, setLoadError] = useState(false);
+  const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
     const user = auth.currentUser;
@@ -44,78 +57,117 @@ export default function BookingScreen() {
       (error) => {
         console.error('Could not verify booking access:', error);
         setRoleLoading(false);
-        Alert.alert('Booking unavailable', 'We could not verify your account role.');
+        setLoadError(true);
       },
     );
-  }, []);
+  }, [reloadCount]);
+
+  useEffect(() => {
+    if (!itemId) return;
+    return onSnapshot(
+      doc(db, 'items', itemId),
+      (snapshot) => {
+        setItem(snapshot.exists() ? ({ id: snapshot.id, ...snapshot.data() } as Item) : null);
+        setItemLoading(false);
+        setLoadError(false);
+      },
+      (error) => {
+        console.error('Could not load the rental item:', error);
+        setItemLoading(false);
+        setLoadError(true);
+      },
+    );
+  }, [itemId, reloadCount]);
+
+  const retry = () => {
+    setRoleLoading(true);
+    setItemLoading(true);
+    setLoadError(false);
+    setReloadCount((count) => count + 1);
+  };
+
+  const rules = rulesForType(item?.type, typeRules);
+  const datesReady = isValidDateKey(startDate) && isValidDateKey(endDate) && startDate <= endDate;
+  const days = datesReady ? rentalDays(startDate, endDate) : 0;
+  const rentalTotal = days * (item?.price ?? 0);
 
   const requestBooking = async () => {
-    if (role !== 'customer') {
-      Alert.alert('Customer account required', 'Only customers can request bookings.');
-      return;
-    }
-    if (!itemId) {
-      Alert.alert('Booking unavailable', 'This rental item could not be identified.');
-      return;
-    }
-    if (!isValidDate(startDate) || !isValidDate(endDate)) {
-      Alert.alert('Check your dates', 'Enter valid dates using YYYY-MM-DD.');
-      return;
-    }
-    if (startDate > endDate) {
-      Alert.alert('Check your dates', 'The end date must be on or after the start date.');
-      return;
-    }
     const user = auth.currentUser;
     if (!user) {
-      Alert.alert('Sign in required', 'Sign in to request a booking.');
+      notify('Sign in required', 'Sign in to request a booking.');
+      return;
+    }
+    if (role !== 'customer') {
+      notify('Customer account required', 'Only customers can request bookings.');
+      return;
+    }
+    if (!itemId || !item) {
+      notify('Booking unavailable', 'This rental item could not be identified.');
       return;
     }
 
     setSaving(true);
     try {
-      const existingBookings = await getDocs(
-        query(collection(db, 'bookings'), where('itemId', '==', itemId)),
-      );
-      const overlaps = existingBookings.docs.some((bookingDocument) => {
-        const booking = bookingDocument.data() as Pick<
-          Booking,
-          'status' | 'startDate' | 'endDate'
-        >;
-        if (booking.status === 'cancelled') return false;
-        return startDate <= booking.endDate && endDate >= booking.startDate;
-      });
-
-      if (overlaps) {
-        Alert.alert(
-          'Dates unavailable',
-          'This item already has a booking that overlaps those dates. Please choose another range.',
-        );
-        return;
-      }
-
-      await addDoc(collection(db, 'bookings'), {
-        itemId,
+      // The same transaction the cart and the walk-in form use, so the
+      // availability rules cannot differ between entry points.
+      await createBooking({
         userId: user.uid,
+        shopId: item.shopId ?? '',
+        customerName: user.displayName || user.email || 'Customer',
         startDate,
         endDate,
-        status: 'pending',
-        createdAt: serverTimestamp(),
+        source: 'online',
+        typeRules,
+        lines: [
+          {
+            itemId,
+            name: item.name,
+            type: typeof item.type === 'string' ? item.type : '',
+            price: item.price,
+            deposit: item.deposit,
+            size: item.size ?? '',
+            photoUrl: item.photoUrl,
+            setPieces: item.setPieces,
+          },
+        ],
       });
-      Alert.alert('Request sent', 'Your booking request has been submitted.');
-      router.back();
+      await showAlert(
+        'Request sent',
+        'Your booking stays pending until the shop confirms it.',
+        [{ label: 'View my bookings' }],
+      );
+      router.replace('/(tabs)/(customer)/bookings' as Href);
     } catch (error) {
+      if (error instanceof InvalidBookingError) {
+        notify('Check your dates', error.message);
+        return;
+      }
+      if (error instanceof UnavailableError) {
+        notify('Dates unavailable', error.message);
+        return;
+      }
       console.error('Could not request booking:', error);
-      Alert.alert('Booking not saved', 'We could not submit your request. Please try again.');
+      notify('Booking not saved', 'We could not submit your request. Please try again.');
     } finally {
       setSaving(false);
     }
   };
 
-  if (roleLoading) {
+  if (roleLoading || itemLoading) {
     return (
       <Screen style={styles.centered}>
-        <Text style={styles.note}>Loading account…</Text>
+        <Loading message="Loading this rental…" />
+      </Screen>
+    );
+  }
+  if (loadError) {
+    return (
+      <Screen style={styles.centered}>
+        <ErrorState
+          title="Booking unavailable"
+          message="We could not load this rental. Check your connection and try again."
+          onRetry={retry}
+        />
       </Screen>
     );
   }
@@ -129,40 +181,70 @@ export default function BookingScreen() {
       </Screen>
     );
   }
+  if (!item) {
+    return (
+      <Screen style={styles.centered}>
+        <ErrorState
+          title="Rental not found"
+          message="This item may have been removed from the catalog."
+        />
+      </Screen>
+    );
+  }
 
   return (
     <Screen style={styles.screen}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-      >
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>Choose your dates</Text>
         <Text style={styles.subtitle}>
-          Send a request for this rental. The shop will confirm availability.
+          Send a request for this rental. It stays pending until the shop confirms.
         </Text>
+
+        <Card style={styles.itemCard}>
+          <Text style={styles.itemName}>{item.name}</Text>
+          <Text style={styles.itemMeta}>
+            {categoryLabel(item.type)} · {formatPeso(item.price)}/day
+          </Text>
+        </Card>
+
         <Card style={styles.form}>
-          <TextField
-            label="Start date"
-            value={startDate}
-            onChangeText={setStartDate}
-            placeholder="YYYY-MM-DD"
-            maxLength={10}
-            autoCapitalize="none"
-          />
-          <TextField
-            label="End date"
-            value={endDate}
-            onChangeText={setEndDate}
-            placeholder="YYYY-MM-DD"
-            maxLength={10}
-            autoCapitalize="none"
-          />
+          <DateField label="Pickup date" value={startDate} onChangeText={setStartDate} />
+          <DateField label="Return date" value={endDate} onChangeText={setEndDate} />
+
+          {datesReady ? (
+            <View style={styles.summary}>
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryLabel}>
+                  Rental ({days} day{days === 1 ? '' : 's'})
+                </Text>
+                <Text style={styles.summaryValue}>{formatPeso(rentalTotal)}</Text>
+              </View>
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryLabel}>Deposit at pickup</Text>
+                <Text style={styles.summaryValue}>{formatPeso(item.deposit)}</Text>
+              </View>
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryLabel}>Free return window</Text>
+                <Text style={styles.summaryValue}>
+                  until {formatDisplayDate(returnDeadline(endDate))}
+                </Text>
+              </View>
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryLabel}>Late fee after that</Text>
+                <Text style={styles.summaryValue}>{formatPesoPerDay(rules.lateFeePerDay)}</Text>
+              </View>
+            </View>
+          ) : null}
+
           <Text style={styles.note}>
-            Dates are checked against existing reservations before your request is saved.
+            You have {RETURN_GRACE_DAYS} days after your return date to bring it back for free.
+            Dates are checked against existing reservations and cleaning days before your
+            request is saved.
           </Text>
           <Button
             title="Send booking request"
             loading={saving}
+            disabled={!datesReady}
             onPress={requestBooking}
           />
         </Card>
@@ -195,8 +277,40 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     marginBottom: 12,
   },
+  itemCard: {
+    gap: 4,
+    marginBottom: 12,
+  },
+  itemName: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  itemMeta: {
+    color: colors.muted,
+    fontSize: 13,
+  },
   form: {
     gap: 17,
+  },
+  summary: {
+    gap: 8,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: 14,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  summaryLabel: {
+    color: colors.muted,
+    fontSize: 13,
+  },
+  summaryValue: {
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '700',
   },
   note: {
     color: colors.muted,

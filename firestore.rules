@@ -1,0 +1,294 @@
+rules_version = '2';
+
+// Rentify runs for one pilot shop. Three roles: customer, shop (attendants
+// and owners share it), and admin.
+//
+// These rules are the server-side half of the business logic. The client
+// transaction in src/domain/bookings.ts plans the calendar locks; the
+// `itemLocks` rules below are what make a double booking impossible even if
+// a client is modified or two requests land at the same instant.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function profile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function hasProfile() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    // A suspended account keeps its login but loses the ability to act.
+    function isActive() {
+      return hasProfile() && profile().get('suspended', false) == false;
+    }
+
+    function hasRole(role) {
+      return isActive() && profile().role == role;
+    }
+
+    function isCustomer() { return hasRole('customer'); }
+    function isShop()     { return hasRole('shop'); }
+    function isAdmin()    { return hasRole('admin'); }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // ---- users -------------------------------------------------------
+    match /users/{userId} {
+      // The last clause lets a customer read the shop's own profile, which is
+      // where the storefront name lives. A shop account holds business contact
+      // details rather than personal ones, so this exposes nothing private;
+      // customer profiles stay readable only by their owner, staff and admins.
+      allow read: if isOwner(userId)
+        || isShop()
+        || isAdmin()
+        || (isSignedIn() && resource.data.get('role', '') == 'shop');
+
+      // Sign-up writes the profile. A user may never grant themselves the
+      // shop or admin role, and may never clear their own suspension.
+      allow create: if isOwner(userId)
+        && request.resource.data.role in ['customer', 'shop']
+        && request.resource.data.get('suspended', false) == false;
+
+      allow update: if isOwner(userId)
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.get('suspended', false)
+             == resource.data.get('suspended', false)
+        && request.resource.data.get('flagged', false)
+             == resource.data.get('flagged', false);
+
+      // Admins oversee accounts: they may suspend, flag, correct contact
+      // details, and edit the shop's storefront settings, but never change a
+      // role or touch a customer's measurements.
+      allow update: if isAdmin()
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['suspended', 'flagged', 'flagReason', 'fullName', 'phone',
+                       'address', 'shopName', 'policies', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // ---- catalog -----------------------------------------------------
+    match /items/{itemId} {
+      // The storefront is public to any signed-in account.
+      allow read: if isSignedIn();
+      allow create, update, delete: if isShop();
+
+      // Catalog oversight: an admin may re-file a piece under another
+      // clothing type and archive or restore it, but never touch its price,
+      // deposit, photos or rental status.
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['type', 'archived', 'updatedAt']);
+    }
+
+    // ---- rules per clothing type -------------------------------------
+    match /itemTypeRules/{type} {
+      // Customers read these so the app can show the late-fee rule.
+      allow read: if isSignedIn();
+      allow write: if isShop() || isAdmin();
+    }
+
+    // ---- shop costs --------------------------------------------------
+    //
+    // The shop's own bookkeeping. Customers never see it; an admin reads it
+    // for oversight but does not keep the books.
+    match /expenses/{expenseId} {
+      allow read: if isShop() || isAdmin();
+
+      allow create: if isShop()
+        && request.resource.data.amount is number
+        && request.resource.data.amount >= 0
+        && request.resource.data.category in [
+          'cleaning', 'repair', 'garmentPurchase', 'rentUtilities', 'staff', 'other'
+        ];
+
+      allow update, delete: if isShop();
+    }
+
+    // ---- editable help pages -----------------------------------------
+    //
+    // FAQ, How It Works and Book A Fitting. Everyone signed in reads them;
+    // only an admin writes them.
+    match /content/{pageId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // ---- bookings ----------------------------------------------------
+    match /bookings/{bookingId} {
+      allow read: if isShop() || isAdmin() || isOwner(resource.data.userId);
+
+      // Customers may only file their own request, and only as pending.
+      allow create: if isCustomer()
+        && isOwner(request.resource.data.userId)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.source == 'online';
+
+      // Staff create walk-ins at the counter.
+      allow create: if isShop();
+
+      // A customer may cancel their own booking and nothing else.
+      allow update: if isCustomer()
+        && isOwner(resource.data.userId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'declineReason', 'updatedAt'])
+        && request.resource.data.status == 'cancelled';
+
+      // Staff drive the whole lifecycle: confirm, decline, stages, fees.
+      allow update: if isShop();
+
+      // An admin may override a booking the shop has got wrong, but only
+      // with a reason. Requiring it here rather than only in the form means
+      // an override can never reach Firestore unexplained.
+      allow update: if isAdmin()
+        && request.resource.data.overrideReason is string
+        && request.resource.data.overrideReason.size() >= 4
+        && request.resource.data.overriddenBy == request.auth.uid;
+
+      // Bookings are the audit trail, so they are cancelled rather than removed.
+      allow delete: if false;
+    }
+
+    // ---- calendar locks ----------------------------------------------
+    //
+    // One document per occupied item-day, at itemLocks/{itemId}_{date}.
+    //
+    // `create` is allowed but `update` never is. Firestore rejects a create
+    // against a document that already exists, so two simultaneous bookings
+    // for the same day cannot both win: the second write fails and its whole
+    // transaction is rolled back. This is the double-booking guarantee, and
+    // it does not depend on the client behaving correctly.
+    //
+    // Known limit of running without Cloud Functions: a lock is created in
+    // the same transaction as its booking, so these rules cannot yet see
+    // that booking and cannot check that `bookingId` belongs to the caller.
+    // A signed-in customer could therefore write junk locks and block dates.
+    // Normal flows are safe and the no-double-booking guarantee holds; close
+    // this off with a Cloud Function if the pilot is opened up to the public.
+    match /itemLocks/{lockId} {
+      allow read: if isSignedIn();
+
+      // An admin writes locks only through a booking override, which takes
+      // back the days a reinstated booking needs.
+      allow create: if (isCustomer() || isShop() || isAdmin())
+        && request.resource.data.keys().hasAll(['itemId', 'bookingId', 'date', 'kind'])
+        // Grace days are the free return window; they hold the item just as
+        // rental and cleaning days do.
+        && request.resource.data.kind in ['rental', 'grace', 'buffer']
+        // The id must match its contents, otherwise a client could claim one
+        // day while writing a document that describes another.
+        && lockId == request.resource.data.itemId + '_' + request.resource.data.date;
+
+      allow update: if false;
+
+      // Freeing dates happens when a booking is declined, cancelled, or the
+      // item is back on the shelf.
+      allow delete: if isShop()
+        || isAdmin()
+        || (isCustomer()
+            && exists(/databases/$(database)/documents/bookings/$(resource.data.bookingId))
+            && get(/databases/$(database)/documents/bookings/$(resource.data.bookingId))
+                 .data.userId == request.auth.uid);
+    }
+
+    // ---- carts -------------------------------------------------------
+    match /carts/{userId} {
+      allow read, write: if isOwner(userId) && isActive();
+    }
+
+    // ---- messages ----------------------------------------------------
+    //
+    // One thread per customer, at conversations/{customerId}. The document id
+    // is the customer's uid, so "this thread is mine" is something the rules
+    // can check without reading the document.
+    match /conversations/{customerId} {
+      // An admin reads threads for oversight but never writes to one: they
+      // are not a party to the conversation.
+      allow read: if (isCustomer() && isOwner(customerId)) || isShop() || isAdmin();
+
+      // Either side may open the thread, and the customer named in it must be
+      // the document's own id so a customer cannot file under someone else.
+      allow create: if ((isCustomer() && isOwner(customerId)) || isShop())
+        && request.resource.data.customerId == customerId;
+
+      // Both sides update the same preview and unread counters when they send
+      // or read, so the fields are shared; the id check above is what keeps a
+      // customer inside their own thread.
+      allow update: if ((isCustomer() && isOwner(customerId)) || isShop())
+        && request.resource.data.customerId == resource.data.customerId;
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if (isCustomer() && isOwner(customerId)) || isShop() || isAdmin();
+
+        // A message is stamped with its sender, and the stamp has to match the
+        // account writing it, so neither side can post as the other.
+        allow create: if ((isCustomer() && isOwner(customerId)) || isShop())
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderRole == (isShop() ? 'shop' : 'customer')
+          && request.resource.data.body is string
+          && request.resource.data.body.size() > 0
+          && request.resource.data.body.size() <= 2000;
+
+        // A sent message is a record, so it cannot be edited or withdrawn.
+        allow update, delete: if false;
+      }
+    }
+
+    // ---- notifications -----------------------------------------------
+    //
+    // Raised by the attendant or admin who made the change, since there is no
+    // server to raise them. A customer reads only their own and may do one
+    // thing to it: mark it read. The body cannot be edited after the fact, so
+    // a notification cannot be quietly rewritten into something else.
+    match /notifications/{notificationId} {
+      allow read: if isOwner(resource.data.userId) || isAdmin();
+
+      allow create: if (isShop() || isAdmin())
+        && request.resource.data.userId is string
+        && request.resource.data.title is string
+        && request.resource.data.body is string
+        && request.resource.data.readAt == null;
+
+      allow update: if isOwner(resource.data.userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt']);
+
+      allow delete: if false;
+    }
+
+    // ---- audit log ---------------------------------------------------
+    //
+    // Append-only and admin-readable. Any active account may add an entry
+    // about itself, because the log records sign-ins and the changes staff
+    // make, but nobody may read it back except an admin and nobody at all
+    // may edit or remove an entry.
+    //
+    // Known limit of running without Cloud Functions: entries are written by
+    // the client performing the action, so a modified client could skip one.
+    // This records what the app did, not proof of everything that happened.
+    match /auditLogs/{entryId} {
+      allow read: if isAdmin();
+
+      allow create: if isActive()
+        && request.resource.data.actorId == request.auth.uid
+        && request.resource.data.action is string;
+
+      allow update, delete: if false;
+    }
+
+    // Anything not matched above is denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,54 +1,42 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  onSnapshot,
-  serverTimestamp,
-  setDoc,
-  writeBatch,
-} from 'firebase/firestore';
+import { deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
 
 import { auth, db } from '../../../../firebaseConfig';
+import { notify, showAlert } from '@/components/ui/alert-host';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { DateField } from '@/components/ui/DateField';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
-import { TextField } from '@/components/ui/TextField';
 import { colors } from '@/constants/rentify-theme';
+import {
+  createBooking,
+  InvalidBookingError,
+  UnavailableError,
+} from '@/domain/bookings';
+import { isValidDateKey } from '@/domain/dates';
+import { formatPeso } from '@/domain/money';
+import { rentalDays as countRentalDays } from '@/domain/rules';
+import { useTypeRules } from '@/hooks/use-type-rules';
 import type { CartItem } from '@/types';
 
-function validDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
-function formatMoney(value: number) {
-  return `₱${value.toFixed(2)}`;
-}
 
 export default function CartScreen() {
   const user = auth.currentUser;
+  const { rules: typeRules } = useTypeRules();
   const [items, setItems] = useState<CartItem[]>([]);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
     if (!user) return;
@@ -64,16 +52,15 @@ export default function CartScreen() {
         console.error('Could not load cart:', error);
         setLoading(false);
         setLoadError(true);
-        Alert.alert('Cart unavailable', 'We could not load your cart.');
       },
     );
-  }, [user]);
+  }, [user, reloadCount]);
 
   const rentalDays = useMemo(() => {
-    if (!validDate(startDate) || !validDate(endDate) || startDate > endDate) return 1;
-    const start = new Date(`${startDate}T00:00:00.000Z`).getTime();
-    const end = new Date(`${endDate}T00:00:00.000Z`).getTime();
-    return Math.floor((end - start) / 86_400_000) + 1;
+    if (!isValidDateKey(startDate) || !isValidDateKey(endDate) || startDate > endDate) {
+      return 1;
+    }
+    return countRentalDays(startDate, endDate);
   }, [endDate, startDate]);
 
   const rentalSubtotal = useMemo(
@@ -88,14 +75,8 @@ export default function CartScreen() {
   const persistRentalDates = async () => {
     if (!user || items.length === 0) return;
     const hasValidRange =
-      validDate(startDate) && validDate(endDate) && startDate <= endDate;
-    const days = hasValidRange
-      ? Math.floor(
-          (new Date(`${endDate}T00:00:00.000Z`).getTime() -
-            new Date(`${startDate}T00:00:00.000Z`).getTime()) /
-            86_400_000,
-        ) + 1
-      : 1;
+      isValidDateKey(startDate) && isValidDateKey(endDate) && startDate <= endDate;
+    const days = hasValidRange ? countRentalDays(startDate, endDate) : 1;
     const datedItems = items.map((item) => ({ ...item, startDate, endDate }));
 
     try {
@@ -113,7 +94,7 @@ export default function CartScreen() {
       );
     } catch (error) {
       console.error('Could not save rental dates:', error);
-      Alert.alert('Dates not saved', 'We could not save your rental dates.');
+      notify('Dates not saved', 'We could not save your rental dates.');
     }
   };
 
@@ -139,72 +120,60 @@ export default function CartScreen() {
       }
     } catch (error) {
       console.error('Could not remove item from cart:', error);
-      Alert.alert('Item not removed', 'Please try again.');
+      notify('Item not removed', 'Please try again.');
     }
   };
 
   const checkout = async () => {
     if (!user) {
-      Alert.alert('Sign in required', 'Sign in to check out.');
+      notify('Sign in required', 'Sign in to check out.');
       return;
     }
     if (items.length === 0) return;
-    if (!validDate(startDate) || !validDate(endDate) || startDate > endDate) {
-      Alert.alert(
-        'Check your dates',
-        'Enter valid rental dates in YYYY-MM-DD format. The end date must be on or after the start date.',
-      );
-      return;
-    }
 
     setSaving(true);
     try {
-      const bookingItems = items.map((item) => ({
-        ...item,
+      // createBooking owns date validation, availability and the rules
+      // snapshot, so the website, the app and the walk-in form agree.
+      await createBooking({
+        userId: user.uid,
+        shopId: items[0].shopId ?? '',
+        customerName: user.displayName || user.email || 'Customer',
         startDate,
         endDate,
-      }));
-      const byShop = new Map<string, CartItem[]>();
-      for (const item of bookingItems) {
-        const shopId = item.shopId ?? '';
-        const shopItems = byShop.get(shopId) ?? [];
-        shopItems.push(item);
-        byShop.set(shopId, shopItems);
-      }
+        source: 'online',
+        typeRules,
+        lines: items.map((item) => ({
+          itemId: item.itemId,
+          name: item.name,
+          type: item.type ?? '',
+          price: item.price,
+          deposit: item.deposit,
+          size: item.size,
+          photoUrl: item.photoUrl,
+          setPieces: item.setPieces,
+        })),
+      });
+      await deleteDoc(doc(db, 'carts', user.uid));
 
-      const batch = writeBatch(db);
-      for (const [shopId, shopItems] of byShop) {
-        const bookingRef = doc(collection(db, 'bookings'));
-        const shopSubtotal = shopItems.reduce(
-          (sum, item) => sum + item.price * rentalDays + item.deposit,
-          0,
-        );
-        batch.set(bookingRef, {
-          userId: user.uid,
-          shopId,
-          customerName: user.displayName || user.email || 'Customer',
-          items: shopItems,
-          total: shopSubtotal,
-          startDate,
-          endDate,
-          status: 'pending',
-          createdAt: serverTimestamp(),
-        });
-      }
-      batch.delete(doc(db, 'carts', user.uid));
-      await batch.commit();
-
-      Alert.alert(
+      await showAlert(
         'Booking requested',
-        `Your rental request${byShop.size > 1 ? 's have' : ' has'} been sent to the shop${byShop.size > 1 ? 's' : ''}.`,
-        [{
-          text: 'View bookings',
-          onPress: () => router.replace('/(tabs)/(customer)/bookings' as Href),
-        }],
+        'Your rental request has been sent to the shop. It stays pending until they confirm it.',
+        [{ label: 'View my bookings' }],
       );
+      router.replace('/(tabs)/(customer)/bookings' as Href);
+      return;
     } catch (error) {
+      if (error instanceof InvalidBookingError) {
+        notify('Check your dates', error.message);
+        return;
+      }
+      if (error instanceof UnavailableError) {
+        notify('Dates no longer available', error.message);
+        return;
+      }
       console.error('Could not check out cart:', error);
-      Alert.alert('Checkout failed', 'Your cart was not submitted. Please try again.');
+      notify('Checkout failed', 'Your cart was not submitted. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -225,16 +194,22 @@ export default function CartScreen() {
         }
         ListEmptyComponent={
           loading ? (
-            <ActivityIndicator size="large" color={colors.primary} style={styles.loader} />
+            <Loading message="Loading your cart…" />
+          ) : loadError ? (
+            <ErrorState
+              title="Cart could not load"
+              message="We could not load your cart. Check your connection and try again."
+              onRetry={() => {
+                setLoading(true);
+                setLoadError(false);
+                setReloadCount((count) => count + 1);
+              }}
+            />
           ) : (
             <EmptyState
-              icon={loadError ? 'cloud-offline-outline' : 'cart-outline'}
-              title={loadError ? 'Cart could not load' : 'Your cart is waiting'}
-              description={
-                loadError
-                  ? 'Check your connection and try again.'
-                  : 'Add a rental from Browse and it will show up here.'
-              }
+              icon="cart-outline"
+              title="Your cart is waiting"
+              description="Add a rental from Browse and it will show up here."
             />
           )
         }
@@ -244,13 +219,13 @@ export default function CartScreen() {
               <Image source={{ uri: item.photoUrl }} style={styles.thumbnail} />
             ) : (
               <View style={[styles.thumbnail, styles.thumbnailFallback]}>
-                <Ionicons name="shirt-outline" size={25} color={colors.primary} />
+                <Ionicons name="shirt-outline" size={25} color={colors.primaryDark} />
               </View>
             )}
             <View style={styles.itemInfo}>
               <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
-              <Text style={styles.itemDetail}>{item.size ? `Size ${item.size} · ` : ''}{formatMoney(item.price)} / day</Text>
-              <Text style={styles.itemDetail}>Deposit {formatMoney(item.deposit ?? 0)}</Text>
+              <Text style={styles.itemDetail}>{item.size ? `Size ${item.size} · ` : ''}{formatPeso(item.price)} / day</Text>
+              <Text style={styles.itemDetail}>Deposit {formatPeso(item.deposit ?? 0)}</Text>
             </View>
             <Pressable
               accessibilityRole="button"
@@ -267,38 +242,32 @@ export default function CartScreen() {
             <View style={styles.checkoutSection}>
               <Text style={styles.sectionTitle}>Rental dates</Text>
               <Card style={styles.dateCard}>
-                <TextField
-                  label="Start date"
+                <DateField
+                  label="Pickup date"
                   value={startDate}
                   onChangeText={setStartDate}
-                  placeholder="YYYY-MM-DD"
-                  maxLength={10}
-                  autoCapitalize="none"
                   onBlur={() => void persistRentalDates()}
                 />
-                <TextField
-                  label="End date"
+                <DateField
+                  label="Return date"
                   value={endDate}
                   onChangeText={setEndDate}
-                  placeholder="YYYY-MM-DD"
-                  maxLength={10}
-                  autoCapitalize="none"
                   onBlur={() => void persistRentalDates()}
                 />
               </Card>
               <Card style={styles.summaryCard}>
                 <View style={styles.totalRow}>
                   <Text style={styles.totalLabel}>Rental ({rentalDays} day{rentalDays === 1 ? '' : 's'})</Text>
-                  <Text style={styles.totalValue}>{formatMoney(rentalSubtotal)}</Text>
+                  <Text style={styles.totalValue}>{formatPeso(rentalSubtotal)}</Text>
                 </View>
                 <View style={styles.totalRow}>
                   <Text style={styles.totalLabel}>Refundable deposits</Text>
-                  <Text style={styles.totalValue}>{formatMoney(depositTotal)}</Text>
+                  <Text style={styles.totalValue}>{formatPeso(depositTotal)}</Text>
                 </View>
                 <View style={styles.divider} />
                 <View style={styles.totalRow}>
                   <Text style={styles.grandLabel}>Total due</Text>
-                  <Text style={styles.grandTotal}>{formatMoney(rentalSubtotal + depositTotal)}</Text>
+                  <Text style={styles.grandTotal}>{formatPeso(rentalSubtotal + depositTotal)}</Text>
                 </View>
               </Card>
               <Button
@@ -328,7 +297,7 @@ const styles = StyleSheet.create({
     marginBottom: 17,
   },
   eyebrow: {
-    color: colors.primary,
+    color: colors.primaryDark,
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 1,
@@ -343,9 +312,6 @@ const styles = StyleSheet.create({
     color: colors.muted,
     fontSize: 13,
     marginTop: 4,
-  },
-  loader: {
-    marginTop: 54,
   },
   cartCard: {
     flexDirection: 'row',
@@ -425,7 +391,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   grandTotal: {
-    color: colors.primary,
+    color: colors.primaryDark,
     fontSize: 19,
     fontWeight: '800',
   },

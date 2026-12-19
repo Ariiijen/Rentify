@@ -1,15 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { FlatList, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -24,39 +14,92 @@ import {
 } from 'firebase/firestore';
 
 import { auth, db } from '../../../../firebaseConfig';
-import { Card } from '@/components/ui/Card';
+import { notify } from '@/components/ui/alert-host';
+import { DateField } from '@/components/ui/DateField';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
-import { TextField } from '@/components/ui/TextField';
-import { colors } from '@/constants/rentify-theme';
+import { Select } from '@/components/ui/Select';
+import { TabLinks } from '@/components/ui/TabLinks';
+import { colors, panelShadow, radius, spacing } from '@/constants/rentify-theme';
+import { isListed } from '@/domain/catalog';
+import { CATEGORY_FILTERS, normalizeCategory } from '@/domain/categories';
+import { formatDisplayDate } from '@/domain/dates';
+import { formatPeso } from '@/domain/money';
+import { useAvailability } from '@/hooks/use-availability';
+import { useBreakpoint } from '@/hooks/use-breakpoint';
+import { useTypeRules } from '@/hooks/use-type-rules';
 import type { Item } from '@/types';
 
-const categories = ['All', 'Gown', 'Barong', 'Filipiniana', 'Costume', 'Accessories'];
+const categoryTabs = CATEGORY_FILTERS.map((category) => ({
+  value: category,
+  label: category,
+}));
 
-function formatMoney(value: number) {
-  return `₱${Number.isFinite(value) ? value.toFixed(2) : '0.00'}`;
+const SORT_OPTIONS = [
+  { value: 'newest', label: 'Newest' },
+  { value: 'priceLow', label: 'Price: low to high' },
+  { value: 'priceHigh', label: 'Price: high to low' },
+  { value: 'name', label: 'Name A–Z' },
+] as const;
+
+type SortKey = (typeof SORT_OPTIONS)[number]['value'];
+
+/**
+ * Items added before `createdAt` existed sort as oldest rather than newest, so
+ * a document with no timestamp cannot jump the queue ahead of a real arrival.
+ */
+function addedAt(item: Item): number {
+  return item.createdAt?.toMillis?.() ?? 0;
 }
+
+/** Parses a price box, treating anything non-numeric as "no limit". */
+function priceBound(value: string): number | null {
+  const parsed = Number(value.replace(/[^0-9.]/g, ''));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 
 export default function BrowseScreen() {
   const { category } = useLocalSearchParams<{ category?: string }>();
+  const { isPhone } = useBreakpoint();
+  const columns = isPhone ? 2 : 4;
   const user = auth.currentUser;
   const [items, setItems] = useState<Item[]>([]);
   const [selectedCategory, setSelectedCategory] = useState(category ?? 'All');
   const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<SortKey>('newest');
+  const [selectedSize, setSelectedSize] = useState('All');
+  const [selectedColor, setSelectedColor] = useState('All');
+  const [minPrice, setMinPrice] = useState('');
+  const [maxPrice, setMaxPrice] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [favorites, setFavorites] = useState<Set<string>>(() => new Set());
+  // Size and dates live behind a toggle: the design keeps one quiet filter
+  // line above the grid, and a phone has no room for the full panel.
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [reloadCount, setReloadCount] = useState(0);
+
+  const { rules: typeRules } = useTypeRules();
+  const { isFree, loading: checkingDates, error: dateError } = useAvailability(
+    startDate,
+    endDate,
+    typeRules,
+  );
 
   useEffect(() => {
     return onSnapshot(
       query(collection(db, 'items'), where('status', '==', 'available')),
       (snapshot) => {
-        setItems(
-          snapshot.docs.map((document) => ({
-            id: document.id,
-            ...document.data(),
-          })) as Item[],
-        );
+        const rows = snapshot.docs.map((document) => ({
+          id: document.id,
+          ...document.data(),
+        })) as Item[];
+        setItems(rows.filter(isListed));
         setLoading(false);
         setLoadError(false);
       },
@@ -64,10 +107,9 @@ export default function BrowseScreen() {
         console.error('Could not load available items:', error);
         setLoading(false);
         setLoadError(true);
-        Alert.alert('Catalog unavailable', 'We could not load rentals right now.');
       },
     );
-  }, []);
+  }, [reloadCount]);
 
   useEffect(() => {
     if (!user) return;
@@ -78,30 +120,105 @@ export default function BrowseScreen() {
         setFavorites(new Set(Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []));
       },
       (error) => {
+        // Only the heart icons depend on this, so a failure here should not
+        // interrupt browsing with a dialog.
         console.error('Could not load customer wishlist:', error);
-        Alert.alert('Wishlist unavailable', 'We could not load your saved rentals.');
       },
     );
   }, [user]);
 
+  /** Every size the shop actually stocks, so the chips match the rack. */
+  const sizeOptions = useMemo(() => {
+    const sizes = new Set<string>();
+    items.forEach((item) => {
+      (item.sizes ?? (item.size ? [item.size] : [])).forEach((size) => {
+        const trimmed = size.trim();
+        if (trimmed) sizes.add(trimmed.toUpperCase());
+      });
+    });
+    return ['All', ...Array.from(sizes).sort()];
+  }, [items]);
+
+  /**
+   * Colours are free text on the item form, so they are grouped by their
+   * lowercased spelling and shown with the first capitalisation seen.
+   */
+  const colorOptions = useMemo(() => {
+    const colorsSeen = new Map<string, string>();
+    items.forEach((item) => {
+      const trimmed = item.color?.trim();
+      if (trimmed && !colorsSeen.has(trimmed.toLowerCase())) {
+        colorsSeen.set(trimmed.toLowerCase(), trimmed);
+      }
+    });
+    return ['All', ...Array.from(colorsSeen.values()).sort((a, b) => a.localeCompare(b))];
+  }, [items]);
+
   const filteredItems = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
-    return items.filter((item) => {
+    const floor = priceBound(minPrice);
+    const ceiling = priceBound(maxPrice);
+    const matches = items.filter((item) => {
+      // Compared through normalizeCategory so items still stored under a
+      // legacy type (Filipiniana, Traditional) match the canonical category.
       const matchesCategory =
-        selectedCategory === 'All' ||
-        item.type?.toLowerCase() === selectedCategory.toLowerCase();
+        selectedCategory === 'All' || normalizeCategory(item.type) === selectedCategory;
       const matchesSearch =
         !normalizedSearch ||
         `${item.name} ${item.type} ${item.color ?? ''} ${item.size ?? ''}`
           .toLowerCase()
           .includes(normalizedSearch);
-      return matchesCategory && matchesSearch;
+      const itemSizes = (item.sizes ?? (item.size ? [item.size] : [])).map((size) =>
+        size.trim().toUpperCase(),
+      );
+      const matchesSize = selectedSize === 'All' || itemSizes.includes(selectedSize);
+      const matchesColor =
+        selectedColor === 'All' ||
+        (item.color ?? '').trim().toLowerCase() === selectedColor.toLowerCase();
+      const price = item.price ?? 0;
+      const matchesPrice = (floor === null || price >= floor) && (ceiling === null || price <= ceiling);
+      // Only applied once both dates are valid; isFree is null until then.
+      const matchesDates = !isFree || isFree(item.id, item.type);
+      return (
+        matchesCategory && matchesSearch && matchesSize && matchesColor && matchesPrice && matchesDates
+      );
     });
-  }, [items, search, selectedCategory]);
+
+    // Sorted on a copy: `items` is the live snapshot and must keep its order.
+    return [...matches].sort((left, right) => {
+      switch (sort) {
+        case 'priceLow':
+          return (left.price ?? 0) - (right.price ?? 0);
+        case 'priceHigh':
+          return (right.price ?? 0) - (left.price ?? 0);
+        case 'name':
+          return (left.name ?? '').localeCompare(right.name ?? '');
+        default:
+          return addedAt(right) - addedAt(left);
+      }
+    });
+  }, [items, search, sort, selectedCategory, selectedSize, selectedColor, minPrice, maxPrice, isFree]);
+
+  const datesApplied = isFree !== null;
+  const activeFilterCount =
+    (selectedSize === 'All' ? 0 : 1) +
+    (selectedColor === 'All' ? 0 : 1) +
+    (priceBound(minPrice) === null && priceBound(maxPrice) === null ? 0 : 1) +
+    (datesApplied ? 1 : 0);
+
+  /**
+   * Cells stretch to fill their row, so a half-empty last row would show
+   * double-width cards. Padding it with blanks keeps every card the same size.
+   */
+  const gridItems = useMemo(() => {
+    const remainder = filteredItems.length % columns;
+    if (filteredItems.length === 0 || remainder === 0) return filteredItems;
+    return [...filteredItems, ...Array<null>(columns - remainder).fill(null)];
+  }, [filteredItems, columns]);
 
   const toggleFavorite = async (id: string) => {
     if (!user) {
-      Alert.alert('Sign in required', 'Sign in to save rentals to your wishlist.');
+      notify('Sign in required', 'Sign in to save rentals to your wishlist.');
       return;
     }
     try {
@@ -111,132 +228,236 @@ export default function BrowseScreen() {
       });
     } catch (error) {
       console.error('Could not update customer wishlist:', error);
-      Alert.alert('Wishlist not updated', 'Please try saving this rental again.');
+      notify('Wishlist not updated', 'Please try saving this rental again.');
     }
   };
 
   return (
     <Screen style={styles.screen}>
       <FlatList
-        data={filteredItems}
-        keyExtractor={(item) => item.id}
-        numColumns={2}
+        data={gridItems}
+        keyExtractor={(item, index) => item?.id ?? `blank-${index}`}
+        // FlatList cannot change its column count in place, so the key forces
+        // a fresh list when the window crosses a breakpoint.
+        key={`columns-${columns}`}
+        numColumns={columns}
         columnWrapperStyle={styles.gridRow}
         contentContainerStyle={styles.list}
         ListHeaderComponent={
           <View>
-            <View style={styles.heading}>
-              <View>
-                <Text style={styles.eyebrow}>FIND YOUR NEXT LOOK</Text>
-                <Text style={styles.title}>Browse rentals</Text>
-                <Text style={styles.subtitle}>Something special is waiting.</Text>
-              </View>
-              <View style={styles.headingIcon}>
-                <Ionicons name="sparkles-outline" size={22} color={colors.primary} />
-              </View>
-            </View>
-            <TextField
-              label="Search rentals"
-              value={search}
-              onChangeText={setSearch}
-              placeholder="Search by name, type, color..."
-              returnKeyType="search"
-              style={styles.searchInput}
+            <TabLinks
+              options={categoryTabs}
+              value={selectedCategory}
+              onChange={setSelectedCategory}
+              style={styles.categoryTabs}
             />
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.categories}
+
+            <View style={styles.filterRow}>
+              <Text style={styles.filterLabel}>FILTERS AND SORT</Text>
+              <Text style={styles.filterCount}>
+                {checkingDates ? 'Checking dates…' : `${filteredItems.length} products`}
+              </Text>
+              <TextInput
+                value={search}
+                onChangeText={setSearch}
+                placeholder="Search"
+                placeholderTextColor={colors.muted}
+                accessibilityLabel="Search rentals"
+                returnKeyType="search"
+                style={styles.searchPill}
+              />
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: filtersOpen }}
+              onPress={() => setFiltersOpen((open) => !open)}
+              style={styles.filterToggle}
             >
-              {categories.map((category) => {
-                const active = category === selectedCategory;
-                return (
-                  <Pressable
-                    key={category}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => setSelectedCategory(category)}
-                    style={[styles.category, active && styles.categoryActive]}
-                  >
-                    <Text style={[styles.categoryText, active && styles.categoryTextActive]}>
-                      {category}
+              <Ionicons
+                name={filtersOpen ? 'chevron-up' : 'options-outline'}
+                size={15}
+                color={colors.text}
+              />
+              <Text style={styles.filterToggleText}>
+                {filtersOpen ? 'Hide filters' : 'Sort and filter'}
+              </Text>
+              {activeFilterCount > 0 ? (
+                <View style={styles.filterCountPip}>
+                  <Text style={styles.filterCountPipText}>{activeFilterCount}</Text>
+                </View>
+              ) : null}
+            </Pressable>
+
+            {filtersOpen ? (
+              <View style={styles.filterPanel}>
+                <Select
+                  horizontal
+                  label="Sort by"
+                  options={SORT_OPTIONS}
+                  value={sort}
+                  onChange={setSort}
+                />
+
+                {sizeOptions.length > 1 ? (
+                  <Select
+                    horizontal
+                    label="Size"
+                    options={sizeOptions}
+                    value={selectedSize}
+                    onChange={setSelectedSize}
+                  />
+                ) : null}
+
+                {colorOptions.length > 1 ? (
+                  <Select
+                    horizontal
+                    label="Colour"
+                    options={colorOptions}
+                    value={selectedColor}
+                    onChange={setSelectedColor}
+                  />
+                ) : null}
+
+                <View style={styles.priceRange}>
+                  <Text style={styles.filterFieldLabel}>Price per day</Text>
+                  <View style={styles.priceFields}>
+                    <TextInput
+                      value={minPrice}
+                      onChangeText={setMinPrice}
+                      placeholder="Min ₱"
+                      placeholderTextColor={colors.muted}
+                      accessibilityLabel="Lowest price per day"
+                      keyboardType="numeric"
+                      style={styles.priceInput}
+                    />
+                    <Text style={styles.priceDash}>–</Text>
+                    <TextInput
+                      value={maxPrice}
+                      onChangeText={setMaxPrice}
+                      placeholder="Max ₱"
+                      placeholderTextColor={colors.muted}
+                      accessibilityLabel="Highest price per day"
+                      keyboardType="numeric"
+                      style={styles.priceInput}
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.dateFields}>
+                  <DateField
+                    label="Pickup date"
+                    value={startDate}
+                    onChangeText={setStartDate}
+                    hideHint
+                    style={styles.dateField}
+                  />
+                  <DateField
+                    label="Return date"
+                    value={endDate}
+                    onChangeText={setEndDate}
+                    hideHint
+                    style={styles.dateField}
+                  />
+                </View>
+
+                {datesApplied ? (
+                  <View style={styles.dateFilterFoot}>
+                    <Text style={styles.dateFilterNote}>
+                      Showing pieces free from {formatDisplayDate(startDate)} to{' '}
+                      {formatDisplayDate(endDate)}, cleaning days included.
                     </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-            <Text style={styles.results}>
-              {filteredItems.length} {filteredItems.length === 1 ? 'piece' : 'pieces'} to explore
-            </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setStartDate('');
+                        setEndDate('');
+                      }}
+                      style={styles.clearDates}
+                    >
+                      <Text style={styles.clearDatesText}>Clear dates</Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <Text style={styles.dateFilterNote}>
+                    Enter both dates to hide anything already booked.
+                  </Text>
+                )}
+                {dateError ? (
+                  <Text style={styles.dateFilterError}>
+                    We could not check those dates. Availability is confirmed again when you book.
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
           </View>
         }
         ListEmptyComponent={
           loading ? (
-            <ActivityIndicator
-              size="large"
-              color={colors.primary}
-              style={styles.loader}
+            <Loading message="Loading rentals…" />
+          ) : loadError ? (
+            <ErrorState
+              title="Catalog unavailable"
+              message="We could not load rentals. Check your connection and try again."
+              onRetry={() => {
+                setLoading(true);
+                setLoadError(false);
+                setReloadCount((count) => count + 1);
+              }}
             />
           ) : (
             <EmptyState
-              icon={loadError ? 'cloud-offline-outline' : 'search-outline'}
-              title={loadError ? 'Catalog unavailable' : 'No matches found'}
+              icon="search-outline"
+              title="No matches found"
               description={
-                loadError
-                  ? 'Please check your connection and try again.'
+                datesApplied
+                  ? 'Nothing is free for those dates. Try a different range, size or category.'
                   : 'Try another search or browse a different category.'
               }
             />
           )
         }
         renderItem={({ item }) => {
+          if (!item) return <View style={styles.cardWrap} />;
           const favorite = favorites.has(item.id);
           return (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`View ${item.name}`}
-              onPress={() => router.push({ pathname: '/item/[id]', params: { id: item.id } })}
-              style={styles.cardWrap}
-            >
-              <Card style={styles.itemCard}>
+            // The favourite button is a sibling, not a child: a button inside a
+            // button is invalid DOM on the website.
+            <View style={styles.cardWrap}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`View ${item.name}`}
+                onPress={() => router.push({ pathname: '/item/[id]', params: { id: item.id } })}
+              >
                 <View style={styles.photoWrap}>
                   {item.photoUrl ? (
-                    <Image
-                      source={{ uri: item.photoUrl }}
-                      style={styles.photo}
-                      resizeMode="cover"
-                    />
+                    <Image source={{ uri: item.photoUrl }} style={styles.photo} resizeMode="cover" />
                   ) : (
                     <View style={styles.photoFallback}>
-                      <Ionicons name="shirt-outline" size={36} color={colors.primary} />
+                      <Ionicons name="shirt-outline" size={36} color={colors.primaryDark} />
                     </View>
                   )}
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={favorite ? 'Remove favorite' : 'Add to favorites'}
-                    onPress={(event) => {
-                      event.stopPropagation();
-                      void toggleFavorite(item.id);
-                    }}
-                    style={styles.favorite}
-                  >
-                    <Ionicons
-                      name={favorite ? 'heart' : 'heart-outline'}
-                      size={19}
-                      color={favorite ? '#E65070' : colors.text}
-                    />
-                  </Pressable>
                 </View>
-                <View style={styles.itemDetails}>
-                  <Text style={styles.itemType} numberOfLines={1}>{item.type}</Text>
-                  <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
-                  <Text style={styles.price}>
-                    {formatMoney(item.price)}<Text style={styles.perDay}> / day</Text>
-                  </Text>
-                  <Text style={styles.deposit}>Deposit {formatMoney(item.deposit)}</Text>
-                </View>
-              </Card>
-            </Pressable>
+                <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
+                <Text style={styles.price}>
+                  <Text style={styles.rate}>{formatPeso(item.price)}</Text>
+                  {' + '}
+                  {formatPeso(item.deposit)} deposit
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={favorite ? 'Remove favorite' : 'Add to favorites'}
+                onPress={() => void toggleFavorite(item.id)}
+                style={styles.favorite}
+              >
+                <Ionicons
+                  name={favorite ? 'heart' : 'heart-outline'}
+                  size={17}
+                  color={favorite ? colors.primaryDark : colors.text}
+                />
+              </Pressable>
+            </View>
           );
         }}
       />
@@ -253,89 +474,87 @@ const styles = StyleSheet.create({
     paddingBottom: 22,
     flexGrow: 1,
   },
-  heading: {
+  categoryTabs: { marginBottom: spacing.lg },
+  filterRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 18,
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.md,
   },
-  eyebrow: {
-    color: colors.primary,
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1,
-    marginBottom: 5,
-  },
-  title: {
+  filterLabel: { color: colors.text, fontSize: 12, letterSpacing: 0.4 },
+  filterCount: { color: colors.muted, fontSize: 12 },
+  searchPill: {
+    minHeight: 32,
+    width: 112,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.md,
     color: colors.text,
-    fontSize: 25,
-    fontWeight: '800',
-  },
-  subtitle: {
-    color: colors.muted,
     fontSize: 13,
-    marginTop: 4,
   },
-  headingIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 15,
-    backgroundColor: colors.lavender,
+  filterToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    gap: 6,
+    minHeight: 38,
+    marginTop: spacing.xs,
+  },
+  filterToggleText: { color: colors.text, fontSize: 12, fontWeight: '600' },
+  filterCountPip: {
+    minWidth: 17,
+    height: 17,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  searchInput: {
-    paddingLeft: 14,
-  },
-  categories: {
-    gap: 8,
-    paddingVertical: 16,
-  },
-  category: {
-    minHeight: 40,
-    justifyContent: 'center',
-    paddingHorizontal: 15,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  categoryActive: {
+    borderRadius: radius.pill,
     backgroundColor: colors.primary,
-    borderColor: colors.primary,
   },
-  categoryText: {
-    color: colors.muted,
+  filterCountPipText: { color: colors.onPrimary, fontSize: 10, fontWeight: '700' },
+  filterPanel: {
+    gap: spacing.md,
+    paddingVertical: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.hairlineSoft,
+    marginTop: spacing.sm,
+  },
+  priceRange: { gap: spacing.sm - 1 },
+  filterFieldLabel: { color: colors.muted, fontSize: 13, fontWeight: '500' },
+  priceFields: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  priceInput: {
+    flex: 1,
+    minHeight: 38,
+    borderRadius: radius.sharp,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.md,
+    color: colors.text,
     fontSize: 13,
-    fontWeight: '600',
   },
-  categoryTextActive: {
-    color: '#FFFFFF',
-  },
-  results: {
-    color: colors.muted,
-    fontSize: 12,
-    marginBottom: 11,
-  },
+  priceDash: { color: colors.muted, fontSize: 13 },
+  dateFields: { flexDirection: 'row', gap: spacing.sm },
+  dateField: { flex: 1 },
+  dateFilterFoot: { gap: spacing.xs },
+  dateFilterNote: { color: colors.muted, fontSize: 11, lineHeight: 16 },
+  dateFilterError: { color: colors.danger, fontSize: 11, lineHeight: 16 },
+  clearDates: { minHeight: 36, justifyContent: 'center', alignSelf: 'flex-start' },
+  clearDatesText: { color: colors.primaryDark, fontSize: 12, fontWeight: '700' },
   gridRow: {
-    justifyContent: 'space-between',
-    gap: 10,
+    gap: spacing.lg,
   },
   cardWrap: {
-    width: '49%',
-    marginBottom: 11,
-  },
-  itemCard: {
-    padding: 0,
-    height: 250,
-    overflow: 'hidden',
+    flex: 1,
+    marginBottom: spacing.lg,
   },
   photoWrap: {
-    height: 139,
-    borderTopLeftRadius: 15,
-    borderTopRightRadius: 15,
+    aspectRatio: 3 / 4,
     overflow: 'hidden',
-    backgroundColor: colors.lavender,
+    backgroundColor: colors.surface,
+    marginBottom: spacing.sm,
+    ...panelShadow,
   },
   photo: {
     width: '100%',
@@ -349,50 +568,24 @@ const styles = StyleSheet.create({
   },
   favorite: {
     position: 'absolute',
-    right: 7,
-    top: 7,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#FFFFFF',
+    right: 6,
+    top: 6,
+    width: 32,
+    height: 32,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  itemType: {
-    color: colors.primary,
-    fontSize: 10,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-  },
-  itemDetails: {
-    flex: 1,
-    padding: 9,
-    paddingTop: 8,
-  },
   itemName: {
     color: colors.text,
-    fontSize: 14,
-    fontWeight: '700',
-    marginTop: 4,
+    fontSize: 13,
   },
   price: {
     color: colors.text,
-    fontSize: 14,
-    fontWeight: '800',
-    marginTop: 7,
+    fontSize: 13,
+    marginTop: 2,
   },
-  perDay: {
-    color: colors.muted,
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  deposit: {
-    color: colors.muted,
-    fontSize: 11,
-    marginTop: 3,
-  },
-  loader: {
-    marginTop: 60,
-  },
+  // See the home screen: `booked` pink is a fill, not a legible text colour.
+  rate: { color: colors.primaryDark, fontWeight: '600' },
 });

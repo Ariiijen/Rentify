@@ -2,9 +2,10 @@ import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 import type { PressableProps, StyleProp, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-import { colors } from '@/constants/rentify-theme';
+import { colors, hardShadow, radius } from '@/constants/rentify-theme';
 
-type ButtonVariant = 'primary' | 'secondary';
+/** `dark` is the design's ink button: white label, used for the hero call to action. */
+type ButtonVariant = 'primary' | 'secondary' | 'dark';
 
 interface ButtonProps extends Omit<PressableProps, 'children'> {
   title: string;
@@ -24,7 +25,7 @@ export function Button({
   ...props
 }: ButtonProps) {
   const isDisabled = disabled || loading;
-  const isPrimary = variant === 'primary';
+  const foreground = variant === 'dark' ? colors.surface : colors.text;
 
   return (
     <Pressable
@@ -33,7 +34,7 @@ export function Button({
       disabled={isDisabled}
       style={({ pressed }) => [
         styles.button,
-        isPrimary ? styles.primary : styles.secondary,
+        styles[variant],
         isDisabled && styles.disabled,
         pressed && !isDisabled && styles.pressed,
         style,
@@ -41,19 +42,11 @@ export function Button({
       {...props}
     >
       {loading ? (
-        <ActivityIndicator color={isPrimary ? '#FFFFFF' : colors.primary} />
+        <ActivityIndicator color={foreground} />
       ) : (
         <>
-          {icon ? (
-            <Ionicons
-              name={icon}
-              size={19}
-              color={isPrimary ? '#FFFFFF' : colors.primary}
-            />
-          ) : null}
-          <Text style={[styles.label, isPrimary ? styles.primaryLabel : styles.secondaryLabel]}>
-            {title}
-          </Text>
+          {icon ? <Ionicons name={icon} size={17} color={foreground} /> : null}
+          <Text style={[styles.label, { color: foreground }]}>{title}</Text>
         </>
       )}
     </Pressable>
@@ -62,8 +55,8 @@ export function Button({
 
 const styles = StyleSheet.create({
   button: {
-    minHeight: 50,
-    borderRadius: 14,
+    minHeight: 46,
+    borderRadius: radius.sharp,
     paddingHorizontal: 18,
     flexDirection: 'row',
     alignItems: 'center',
@@ -72,11 +65,17 @@ const styles = StyleSheet.create({
   },
   primary: {
     backgroundColor: colors.primary,
+    ...hardShadow,
   },
   secondary: {
-    backgroundColor: colors.lavender,
+    // Outlined rather than filled, so it stays clearly below the pink primary.
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.peach,
+    borderColor: colors.hairline,
+  },
+  dark: {
+    backgroundColor: colors.text,
+    ...hardShadow,
   },
   disabled: {
     opacity: 0.55,
@@ -86,13 +85,7 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.99 }],
   },
   label: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  primaryLabel: {
-    color: '#FFFFFF',
-  },
-  secondaryLabel: {
-    color: colors.primary,
+    fontSize: 14,
+    fontWeight: '600',
   },
 });

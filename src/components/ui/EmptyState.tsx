@@ -17,7 +17,7 @@ export function EmptyState({
   return (
     <View style={styles.container}>
       <View style={styles.iconCircle}>
-        <Ionicons name={icon} size={30} color={colors.primary} />
+        <Ionicons name={icon} size={30} color={colors.primaryDark} />
       </View>
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.description}>{description}</Text>

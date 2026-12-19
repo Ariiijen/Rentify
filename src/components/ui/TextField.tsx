@@ -7,7 +7,7 @@ import {
 } from 'react-native';
 import type { TextInputProps } from 'react-native';
 
-import { colors } from '@/constants/rentify-theme';
+import { colors, radius } from '@/constants/rentify-theme';
 
 interface TextFieldProps extends TextInputProps {
   label: string;
@@ -49,23 +49,22 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   label: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: '600',
+    color: colors.muted,
+    fontSize: 13,
+    fontWeight: '500',
   },
   input: {
-    minHeight: 50,
-    borderRadius: 13,
+    minHeight: 44,
+    borderRadius: radius.sharp,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.hairline,
     backgroundColor: colors.surface,
-    paddingHorizontal: 14,
+    paddingHorizontal: 10,
     color: colors.text,
-    fontSize: 16,
+    fontSize: 14,
   },
   focused: {
-    borderColor: colors.primary,
-    borderWidth: 2,
+    borderColor: colors.text,
   },
   invalid: {
     borderColor: colors.danger,

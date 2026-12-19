@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -10,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
+import type { Href } from 'expo-router';
 import { signOut } from 'firebase/auth';
 import {
   collection,
@@ -23,17 +22,19 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 
 import { auth, db } from '../../../../firebaseConfig';
+import { notify } from '@/components/ui/alert-host';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { Loading } from '@/components/ui/Loading';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Screen } from '@/components/ui/Screen';
 import { TextField } from '@/components/ui/TextField';
 import { colors } from '@/constants/rentify-theme';
+import { formatPeso } from '@/domain/money';
+import { pickCompressedPhoto } from '@/lib/photos';
 import type { Booking, CartItem, Item } from '@/types';
 
-function money(value: number) {
-  return `₱${Number.isFinite(value) ? value.toFixed(2) : '0.00'}`;
-}
 
 function includesItem(booking: Booking, itemId: string) {
   return (
@@ -48,9 +49,13 @@ export default function ShopProfileScreen() {
   const [items, setItems] = useState<Item[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [shopName, setShopName] = useState('');
-  const [lateFeePerDay, setLateFeePerDay] = useState('');
   const [depositPolicy, setDepositPolicy] = useState('');
+  const [paymentDetails, setPaymentDetails] = useState('');
+  const [photoUrl, setPhotoUrl] = useState('');
+  const [pickingPhoto, setPickingPhoto] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadCount, setReloadCount] = useState(0);
   const [saving, setSaving] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -67,25 +72,27 @@ export default function ShopProfileScreen() {
         const data = snapshot.data();
         const policies = data?.policies;
         setShopName(typeof data?.shopName === 'string' ? data.shopName : '');
-        setLateFeePerDay(
-          policies && typeof policies.lateFeePerDay === 'number'
-            ? String(policies.lateFeePerDay)
-            : '',
-        );
+        setPhotoUrl(typeof data?.photoUrl === 'string' ? data.photoUrl : '');
         setDepositPolicy(
           policies && typeof policies.depositPolicy === 'string'
             ? policies.depositPolicy
             : '',
         );
+        setPaymentDetails(
+          policies && typeof policies.paymentDetails === 'string'
+            ? policies.paymentDetails
+            : '',
+        );
+        setLoadError(false);
         setLoading(false);
       },
       (error) => {
         console.error('Could not load shop profile:', error);
+        setLoadError(true);
         setLoading(false);
-        Alert.alert('Profile unavailable', 'We could not load your shop details.');
       },
     );
-  }, [user]);
+  }, [user, reloadCount]);
 
   useEffect(() => {
     if (!user) return;
@@ -96,10 +103,10 @@ export default function ShopProfileScreen() {
       },
       (error) => {
         console.error('Could not load shop profile items:', error);
-        Alert.alert('Items unavailable', 'We could not load your shop listings.');
+        setLoadError(true);
       },
     );
-  }, [user]);
+  }, [user, reloadCount]);
 
   useEffect(() => {
     if (!user) return;
@@ -110,32 +117,30 @@ export default function ShopProfileScreen() {
       },
       (error) => {
         console.error('Could not load shop rental totals:', error);
-        Alert.alert('Rental stats unavailable', 'We could not load rental totals.');
+        setLoadError(true);
       },
     );
-  }, [user]);
+  }, [user, reloadCount]);
 
   const savePolicies = async () => {
     if (!user) {
-      Alert.alert('Sign in required', 'Sign in again before saving your shop profile.');
-      return;
-    }
-    const fee = lateFeePerDay.trim() ? Number(lateFeePerDay) : 0;
-    if (!Number.isFinite(fee) || fee < 0) {
-      Alert.alert('Check late fee', 'Enter a valid non-negative amount.');
+      notify('Sign in required', 'Sign in again before saving your shop profile.');
       return;
     }
     setSaving(true);
     try {
+      // Late fees now live per clothing type in itemTypeRules, edited on the
+      // Rules per clothing type screen.
       await setDoc(
         doc(db, 'users', user.uid),
         {
           email: user.email ?? '',
           role: 'shop',
           shopName: shopName.trim(),
+          photoUrl,
           policies: {
-            lateFeePerDay: fee,
             depositPolicy: depositPolicy.trim(),
+            paymentDetails: paymentDetails.trim(),
           },
         },
         { merge: true },
@@ -147,19 +152,19 @@ export default function ShopProfileScreen() {
       const savedData = savedProfile.data();
       const savedPolicies = savedData.policies;
       setShopName(typeof savedData.shopName === 'string' ? savedData.shopName : '');
-      setLateFeePerDay(
-        savedPolicies && typeof savedPolicies.lateFeePerDay === 'number'
-          ? String(savedPolicies.lateFeePerDay)
-          : '',
-      );
       setDepositPolicy(
         savedPolicies && typeof savedPolicies.depositPolicy === 'string'
           ? savedPolicies.depositPolicy
           : '',
       );
+      setPaymentDetails(
+        savedPolicies && typeof savedPolicies.paymentDetails === 'string'
+          ? savedPolicies.paymentDetails
+          : '',
+      );
       dirtyRef.current = false;
       setIsEditing(false);
-      Alert.alert('Policies saved', 'Your shop information has been updated.');
+      notify('Policies saved', 'Your shop information has been updated.');
     } catch (error) {
       console.error('Could not save shop policies:', error);
       const code =
@@ -172,10 +177,23 @@ export default function ShopProfileScreen() {
           : code === 'unavailable'
             ? 'Firestore is unavailable. Check your connection and try saving again.'
             : 'We could not confirm the saved shop profile with Firestore. Your edits are still on this screen; please try again.';
-      Alert.alert('Policies not saved', message);
+      notify('Policies not saved', message);
     } finally {
       setSaving(false);
     }
+  };
+
+  const chooseShopPhoto = async (source: 'library' | 'camera') => {
+    setPickingPhoto(true);
+    const result = await pickCompressedPhoto(source, 'avatar');
+    setPickingPhoto(false);
+    if (result.status === 'cancelled') return;
+    if (result.status !== 'ok') {
+      notify(result.status === 'denied' ? 'Photo access needed' : 'Photo unavailable', result.message);
+      return;
+    }
+    dirtyRef.current = true;
+    setPhotoUrl(result.dataUrl);
   };
 
   const logout = async () => {
@@ -184,7 +202,7 @@ export default function ShopProfileScreen() {
       await signOut(auth);
     } catch (error) {
       console.error('Could not sign out shop owner:', error);
-      Alert.alert('Sign out failed', 'Please try again.');
+      notify('Sign out failed', 'Please try again.');
       setSigningOut(false);
     }
   };
@@ -199,12 +217,36 @@ export default function ShopProfileScreen() {
         </View>
 
         <Card style={styles.accountCard}>
-          <View style={styles.avatar}>
-            <Ionicons name="storefront-outline" size={28} color={colors.primary} />
-          </View>
+          {photoUrl ? (
+            <Image source={{ uri: photoUrl }} style={styles.avatar} />
+          ) : (
+            <View style={styles.avatar}>
+              <Ionicons name="storefront-outline" size={28} color={colors.primaryDark} />
+            </View>
+          )}
           <View style={styles.accountInfo}>
             <Text style={styles.accountLabel}>SHOP OWNER</Text>
             <Text style={styles.accountEmail}>{user?.email ?? 'Email unavailable'}</Text>
+            {isEditing ? (
+              <View style={styles.photoActions}>
+                <Button
+                  title="Gallery"
+                  icon="images-outline"
+                  variant="secondary"
+                  loading={pickingPhoto}
+                  onPress={() => void chooseShopPhoto('library')}
+                  style={styles.photoAction}
+                />
+                <Button
+                  title="Camera"
+                  icon="camera-outline"
+                  variant="secondary"
+                  disabled={pickingPhoto}
+                  onPress={() => void chooseShopPhoto('camera')}
+                  style={styles.photoAction}
+                />
+              </View>
+            ) : null}
           </View>
         </Card>
 
@@ -223,17 +265,6 @@ export default function ShopProfileScreen() {
           />
           <Text style={styles.sectionTitle}>Rental policies</Text>
           <TextField
-            label="Late fee per day (₱)"
-            value={lateFeePerDay}
-            onChangeText={(value) => {
-              dirtyRef.current = true;
-              setLateFeePerDay(value);
-            }}
-            placeholder="200"
-            keyboardType="decimal-pad"
-            editable={isEditing && !loading && !saving}
-          />
-          <TextField
             label="Deposit policy"
             value={depositPolicy}
             onChangeText={(value) => {
@@ -246,7 +277,35 @@ export default function ShopProfileScreen() {
             style={styles.policyInput}
             editable={isEditing && !loading && !saving}
           />
-          {loading ? <ActivityIndicator color={colors.primary} /> : null}
+          <TextField
+            label="Payment details"
+            value={paymentDetails}
+            onChangeText={(value) => {
+              dirtyRef.current = true;
+              setPaymentDetails(value);
+            }}
+            placeholder="GCash 0917 123 4567 · BPI 1234-5678-90"
+            multiline
+            textAlignVertical="top"
+            style={styles.policyInput}
+            editable={isEditing && !loading && !saving}
+          />
+          <Text style={styles.policyHint}>
+            Shown to customers when they book. Rentify records payments but never moves money, so
+            settle at the counter or through whichever of these the customer uses.
+          </Text>
+          {loading ? <Loading message="Loading your shop details…" /> : null}
+          {loadError ? (
+            <ErrorState
+              title="Shop details unavailable"
+              message="We could not load everything about your shop. Check your connection and try again."
+              onRetry={() => {
+                setLoading(true);
+                setLoadError(false);
+                setReloadCount((count) => count + 1);
+              }}
+            />
+          ) : null}
           <Button
             title={isEditing ? 'Save shop details' : 'Edit profile'}
             loading={saving}
@@ -261,6 +320,24 @@ export default function ShopProfileScreen() {
           />
         </Card>
 
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/shop/type-rules' as Href)}
+        >
+          <Card style={styles.linkCard}>
+            <View style={styles.linkIcon}>
+              <Ionicons name="options-outline" size={20} color={colors.primaryDark} />
+            </View>
+            <View style={styles.linkText}>
+              <Text style={styles.linkTitle}>Rules per clothing type</Text>
+              <Text style={styles.linkSubtitle}>
+                Late fee per day and cleaning buffer days for each type
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+          </Card>
+        </Pressable>
+
         <View style={styles.listingHeader}>
           <View>
             <Text style={styles.sectionTitle}>Shop listings</Text>
@@ -268,7 +345,7 @@ export default function ShopProfileScreen() {
               {items.length} {items.length === 1 ? 'item' : 'items'} posted
             </Text>
           </View>
-          <Ionicons name="storefront-outline" size={22} color={colors.primary} />
+          <Ionicons name="storefront-outline" size={22} color={colors.primaryDark} />
         </View>
         {items.length === 0 ? (
           <Card style={styles.emptyListings}>
@@ -304,14 +381,14 @@ export default function ShopProfileScreen() {
                     <Image source={{ uri: item.photoUrl }} style={styles.listingImage} />
                   ) : (
                     <View style={[styles.listingImage, styles.imageFallback]}>
-                      <Ionicons name="shirt-outline" size={27} color={colors.primary} />
+                      <Ionicons name="shirt-outline" size={27} color={colors.primaryDark} />
                     </View>
                   )}
                   <View style={styles.listingInfo}>
                     <Text style={styles.listingName} numberOfLines={1}>{item.name}</Text>
                     <Text style={styles.listingType} numberOfLines={1}>{item.type}</Text>
                     <Text style={styles.listingPrice}>
-                      {money(item.price)}<Text style={styles.perDay}> / day</Text>
+                      {formatPeso(item.price)}<Text style={styles.perDay}> / day</Text>
                     </Text>
                     <View style={styles.metricsRow}>
                       <View style={styles.metric}>
@@ -347,10 +424,10 @@ export default function ShopProfileScreen() {
 const styles = StyleSheet.create({
   screen: { paddingHorizontal: 17 },
   content: { paddingTop: 21, paddingBottom: 25, gap: 13 },
-  eyebrow: { color: colors.primary, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  eyebrow: { color: colors.primaryDark, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   title: { color: colors.text, fontSize: 27, fontWeight: '800', marginTop: 4 },
   subtitle: { color: colors.muted, fontSize: 13, marginTop: 4 },
-  accountCard: { flexDirection: 'row', alignItems: 'center', padding: 14 },
+  accountCard: { flexDirection: 'row', alignItems: 'flex-start', padding: 14 },
   avatar: {
     width: 52,
     height: 52,
@@ -363,9 +440,12 @@ const styles = StyleSheet.create({
   accountInfo: { flex: 1, gap: 5 },
   accountLabel: { color: colors.muted, fontSize: 10, fontWeight: '800', letterSpacing: 0.7 },
   accountEmail: { color: colors.text, fontSize: 13, fontWeight: '600' },
+  photoActions: { flexDirection: 'row', gap: 8, marginTop: 5 },
+  photoAction: { flex: 1, minHeight: 38 },
   form: { gap: 15 },
   sectionTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
   policyInput: { minHeight: 90, paddingTop: 12 },
+  policyHint: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: -8 },
   listingHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -374,6 +454,18 @@ const styles = StyleSheet.create({
     marginBottom: -5,
   },
   listingSubtitle: { color: colors.muted, fontSize: 12, marginTop: 3 },
+  linkCard: { flexDirection: 'row', alignItems: 'center', gap: 13, padding: 14 },
+  linkIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.peach,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  linkText: { flex: 1, gap: 3 },
+  linkTitle: { color: colors.text, fontSize: 15, fontWeight: '700' },
+  linkSubtitle: { color: colors.muted, fontSize: 12, lineHeight: 17 },
   emptyListings: { paddingVertical: 4 },
   listingCard: {
     flexDirection: 'row',

@@ -1,15 +1,18 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
+import { AppHeader } from '@/components/app-header';
 import { colors } from '@/constants/rentify-theme';
 
 export default function CustomerTabsLayout() {
   return (
     <Tabs
       screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: 'rgba(169, 110, 91, 0.55)',
+        // The header belongs to the navigator rather than to each screen, so
+        // the wordmark and the icon row do not shift as tabs change.
+        header: () => <AppHeader />,
+        tabBarActiveTintColor: colors.primaryDark,
+        tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
@@ -24,7 +27,7 @@ export default function CustomerTabsLayout() {
       }}
     >
       <Tabs.Screen
-        name="browse"
+        name="home"
         options={{
           title: 'Home',
           tabBarIcon: ({ color, size }) => (
@@ -33,33 +36,30 @@ export default function CustomerTabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="cart"
+        name="browse"
         options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="categories"
-        options={{
-          title: 'Search',
+          title: 'Browse',
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="search-outline" color={color} size={size} />
           ),
         }}
       />
       <Tabs.Screen
-        name="wishlist"
+        name="bookings"
         options={{
-          title: 'Wishlist',
+          title: 'My Bookings',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="heart-outline" color={color} size={size} />
+            <Ionicons name="receipt-outline" color={color} size={size} />
           ),
         }}
       />
       <Tabs.Screen
-        name="bookings"
+        name="wishlist"
         options={{
-          href: null,
+          title: 'Saved',
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="heart-outline" color={color} size={size} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -71,6 +71,7 @@ export default function CustomerTabsLayout() {
           ),
         }}
       />
+      <Tabs.Screen name="cart" options={{ href: null }} />
     </Tabs>
   );
 }

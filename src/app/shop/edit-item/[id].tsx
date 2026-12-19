@@ -1,25 +1,22 @@
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as ImagePicker from 'expo-image-picker';
-import { Ionicons } from '@expo/vector-icons';
 import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
 
 import { auth, db } from '../../../../firebaseConfig';
+import { notify } from '@/components/ui/alert-host';
+import { PhotoGalleryField } from '@/components/photo-gallery-field';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
+import { Select } from '@/components/ui/Select';
 import { TextField } from '@/components/ui/TextField';
 import { colors } from '@/constants/rentify-theme';
+import { CATEGORIES, normalizeCategory } from '@/domain/categories';
+import type { Category } from '@/domain/categories';
+import { MAX_ITEM_PHOTOS } from '@/lib/photos';
 import type { ItemStatus } from '@/types';
 
 const itemStatuses: ('available' | 'cleaning' | 'repair')[] = [
@@ -27,20 +24,26 @@ const itemStatuses: ('available' | 'cleaning' | 'repair')[] = [
   'cleaning',
   'repair',
 ];
-const MAX_FIRESTORE_PHOTO_BASE64_LENGTH = 700_000;
 
 export default function EditShopItemScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const user = auth.currentUser;
   const [name, setName] = useState('');
+  const [category, setCategory] = useState<Category>(CATEGORIES[0]);
   const [price, setPrice] = useState('');
   const [deposit, setDeposit] = useState('');
+  const [size, setSize] = useState('');
+  const [color, setColor] = useState('');
+  const [pieces, setPieces] = useState('');
   const [status, setStatus] = useState<ItemStatus>('available');
-  const [photoUrl, setPhotoUrl] = useState('');
-  const [preview, setPreview] = useState<string | null>(null);
+  const [replacement, setReplacement] = useState('');
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [pickingPhoto, setPickingPhoto] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notOwned, setNotOwned] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
     if (!id || !user) return;
@@ -54,88 +57,64 @@ export default function EditShopItemScreen() {
           return;
         }
         setName(typeof item.name === 'string' ? item.name : '');
+        setCategory(normalizeCategory(item.type) ?? CATEGORIES[0]);
         setPrice(String(item.price ?? ''));
         setDeposit(String(item.deposit ?? ''));
-        setPhotoUrl(typeof item.photoUrl === 'string' ? item.photoUrl : '');
-        setPreview(typeof item.photoUrl === 'string' && item.photoUrl ? item.photoUrl : null);
+        setSize(
+          Array.isArray(item.sizes) && item.sizes.length > 0
+            ? item.sizes.join(', ')
+            : typeof item.size === 'string'
+              ? item.size
+              : '',
+        );
+        setColor(typeof item.color === 'string' ? item.color : '');
+        setPieces(Array.isArray(item.setPieces) ? item.setPieces.join(', ') : '');
+        setReplacement(item.replacementPrice ? String(item.replacementPrice) : '');
+        // Documents written before galleries existed only have `photoUrl`.
+        setPhotos(
+          (Array.isArray(item.photoUrls) && item.photoUrls.length > 0
+            ? item.photoUrls
+            : [item.photoUrl]
+          )
+            .filter((entry: unknown): entry is string => typeof entry === 'string' && entry !== '')
+            .slice(0, MAX_ITEM_PHOTOS),
+        );
         setStatus(
           item.status === 'cleaning' || item.status === 'repair'
             ? item.status
             : 'available',
         );
         setLoading(false);
+        setLoadError(false);
       },
       (error) => {
         console.error('Could not load shop item for editing:', error);
         setLoading(false);
-        Alert.alert('Item unavailable', 'We could not load this item.');
+        setLoadError(true);
       },
     );
-  }, [id, user]);
-
-  const choosePhoto = async (source: 'library' | 'camera') => {
-    try {
-      if (source === 'library') {
-        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (!permission.granted) {
-          Alert.alert('Photo access needed', 'Allow photo library access to choose an item photo.');
-          return;
-        }
-      } else {
-        const permission = await ImagePicker.requestCameraPermissionsAsync();
-        if (!permission.granted) {
-          Alert.alert('Camera access needed', 'Allow camera access to take an item photo.');
-          return;
-        }
-      }
-      const options: ImagePicker.ImagePickerOptions = {
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.45,
-        base64: true,
-      };
-      const result =
-        source === 'library'
-          ? await ImagePicker.launchImageLibraryAsync(options)
-          : await ImagePicker.launchCameraAsync(options);
-      if (result.canceled || !result.assets[0]) return;
-
-      const asset = result.assets[0];
-      if (!asset.base64) {
-        Alert.alert('Photo unavailable', 'We could not encode this image. Try another photo.');
-        return;
-      }
-      if (asset.base64.length > MAX_FIRESTORE_PHOTO_BASE64_LENGTH) {
-        Alert.alert(
-          'Photo is too large',
-          'Choose a smaller or more tightly cropped image. Firestore documents have a size limit.',
-        );
-        return;
-      }
-      setPreview(asset.uri);
-      setPhotoUrl(`data:${asset.mimeType || 'image/jpeg'};base64,${asset.base64}`);
-    } catch (error) {
-      console.error(`Could not select item photo from ${source}:`, error);
-      Alert.alert('Photo unavailable', 'We could not select an item photo.');
-    }
-  };
+  }, [id, user, reloadCount]);
 
   const save = async () => {
     if (!id || !user || notOwned) return;
     const parsedPrice = Number(price);
     const parsedDeposit = Number(deposit);
-    if (!name.trim() || !price.trim() || !deposit.trim()) {
-      Alert.alert('Complete the form', 'Name, price, and deposit are required.');
+    const parsedReplacement = replacement.trim() ? Number(replacement) : 0;
+    const sizes = size.split(',').map((entry) => entry.trim()).filter(Boolean);
+    const setPieces = pieces.split(',').map((entry) => entry.trim()).filter(Boolean);
+    if (!name.trim() || !price.trim() || !deposit.trim() || sizes.length === 0) {
+      notify('Complete the form', 'Name, price, deposit and size are required.');
       return;
     }
     if (
       !Number.isFinite(parsedPrice) ||
       parsedPrice < 0 ||
       !Number.isFinite(parsedDeposit) ||
-      parsedDeposit < 0
+      parsedDeposit < 0 ||
+      !Number.isFinite(parsedReplacement) ||
+      parsedReplacement < 0
     ) {
-      Alert.alert('Check the amounts', 'Price and deposit must be valid non-negative amounts.');
+      notify('Check the amounts', 'Price, deposit and replacement must be valid amounts.');
       return;
     }
 
@@ -143,32 +122,54 @@ export default function EditShopItemScreen() {
     try {
       await updateDoc(doc(db, 'items', id), {
         name: name.trim(),
+        type: category,
         price: parsedPrice,
         deposit: parsedDeposit,
+        replacementPrice: parsedReplacement,
+        size: sizes[0],
+        sizes,
+        color: color.trim(),
+        setPieces,
+        // The first photo is what the catalog shows, and older screens still
+        // read `photoUrl`, so both stay in step.
+        photoUrl: photos[0] ?? '',
+        photoUrls: photos,
         status,
       });
-      Alert.alert('Item updated', 'Your inventory changes have been saved.');
+      notify('Item updated', 'Your inventory changes have been saved.');
       router.back();
     } catch (error) {
       console.error('Could not update shop item:', error);
-      Alert.alert('Changes not saved', 'Please try again.');
+      notify('Changes not saved', 'Please try again.');
     } finally {
       setSaving(false);
     }
   };
 
   if (loading) {
+    return <Loading fullScreen message="Loading this item…" />;
+  }
+  if (loadError) {
     return (
-      <Screen style={styles.centered}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </Screen>
+      <ErrorState
+        fullScreen
+        title="Item unavailable"
+        message="We could not load this item. Check your connection and try again."
+        onRetry={() => {
+          setLoading(true);
+          setLoadError(false);
+          setReloadCount((count) => count + 1);
+        }}
+      />
     );
   }
   if (notOwned) {
     return (
-      <Screen style={styles.centered}>
-        <Text style={styles.errorText}>This item is not in your shop inventory.</Text>
-      </Screen>
+      <ErrorState
+        fullScreen
+        title="Not your item"
+        message="This item is not in your shop inventory."
+      />
     );
   }
 
@@ -178,50 +179,20 @@ export default function EditShopItemScreen() {
         <Text style={styles.title}>Edit item</Text>
         <Text style={styles.subtitle}>Update your rental listing.</Text>
         <Card style={styles.form}>
-          <View style={styles.photoSection}>
-            <Text style={styles.label}>Item photo</Text>
-            {preview ? (
-              <Image source={{ uri: preview }} style={styles.photoPreview} resizeMode="cover" />
-            ) : (
-              <View style={styles.photoPlaceholder}>
-                <Ionicons name="camera-outline" size={30} color={colors.primary} />
-                <Text style={styles.photoPlaceholderText}>Add Gown Photo</Text>
-              </View>
-            )}
-            <View style={styles.photoActions}>
-              <Button
-                title="Gallery"
-                icon="images-outline"
-                variant="secondary"
-                onPress={() => void choosePhoto('library')}
-                style={styles.photoAction}
-              />
-              <Button
-                title="Camera"
-                icon="camera-outline"
-                variant="secondary"
-                onPress={() => void choosePhoto('camera')}
-                style={styles.photoAction}
-              />
-            </View>
-            {photoUrl ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  setPhotoUrl('');
-                  setPreview(null);
-                }}
-                style={styles.removePhoto}
-              >
-                <Ionicons name="trash-outline" size={15} color={colors.danger} />
-                <Text style={styles.removePhotoText}>Remove photo</Text>
-              </Pressable>
-            ) : null}
-            <Text style={styles.photoNote}>
-              Development mode stores compressed Base64 in Firestore. Use hosted URLs for production.
-            </Text>
-          </View>
+          <PhotoGalleryField
+            photos={photos}
+            onChange={setPhotos}
+            picking={pickingPhoto}
+            onPickingChange={setPickingPhoto}
+            disabled={saving}
+          />
           <TextField label="Name" value={name} onChangeText={setName} maxLength={80} />
+          <Select
+            label="Category"
+            options={CATEGORIES}
+            value={category}
+            onChange={setCategory}
+          />
           <View style={styles.amountRow}>
             <TextField
               label="Price / day"
@@ -238,6 +209,38 @@ export default function EditShopItemScreen() {
               style={styles.amountInput}
             />
           </View>
+          <TextField
+            label="Replacement price (optional)"
+            value={replacement}
+            onChangeText={setReplacement}
+            keyboardType="decimal-pad"
+          />
+          <Text style={styles.hint}>
+            What the whole set costs to replace, split across the pieces below.
+          </Text>
+          <TextField
+            label="Size(s)"
+            value={size}
+            onChangeText={setSize}
+            placeholder="e.g. S, M, L (comma-separated)"
+            autoCapitalize="characters"
+          />
+          <TextField
+            label="Color"
+            value={color}
+            onChangeText={setColor}
+            placeholder="e.g. Emerald green"
+          />
+          <TextField
+            label="Pieces in the set"
+            value={pieces}
+            onChangeText={setPieces}
+            placeholder="e.g. Gown, Belt, Shawl (comma-separated)"
+          />
+          <Text style={styles.hint}>
+            Staff tick these off at pick-up and again on return, so anything missing is caught at
+            the counter.
+          </Text>
           <Text style={styles.label}>Availability status</Text>
           <View style={styles.statuses}>
             {itemStatuses.map((value) => (
@@ -269,38 +272,8 @@ const styles = StyleSheet.create({
   form: { gap: 17 },
   amountRow: { flexDirection: 'row', gap: 11 },
   amountInput: { flex: 1 },
-  photoSection: { gap: 10 },
-  photoPlaceholder: {
-    width: '100%',
-    aspectRatio: 1,
-    borderRadius: 18,
-    backgroundColor: colors.lavender,
-    borderStyle: 'dashed',
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  photoPlaceholderText: { color: colors.muted, fontSize: 13 },
-  photoPreview: {
-    width: '100%',
-    aspectRatio: 1,
-    borderRadius: 18,
-    backgroundColor: colors.lavender,
-  },
-  photoActions: { flexDirection: 'row', gap: 9 },
-  photoAction: { flex: 1, minHeight: 44 },
-  removePhoto: {
-    minHeight: 40,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  removePhotoText: { color: colors.danger, fontSize: 12, fontWeight: '700' },
-  photoNote: { color: colors.muted, fontSize: 10, lineHeight: 15 },
   label: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  hint: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: -8 },
   statuses: { flexDirection: 'row', gap: 8 },
   statusButton: { flex: 1, minHeight: 45, paddingHorizontal: 8 },
   errorText: { color: colors.muted, fontSize: 15, textAlign: 'center' },

@@ -1,14 +1,5 @@
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,8 +8,11 @@ import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { auth, db } from '../../../../firebaseConfig';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
 import { colors } from '@/constants/rentify-theme';
+import { formatPeso } from '@/domain/money';
 import type { Item, ItemStatus } from '@/types';
 
 const statusColors: Record<ItemStatus, { label: string; color: string; background: string }> = {
@@ -30,14 +24,13 @@ const statusColors: Record<ItemStatus, { label: string; color: string; backgroun
   repair: { label: 'Repair', color: '#B54708', background: '#FFF0E5' },
 };
 
-function formatMoney(value: number) {
-  return `₱${Number.isFinite(value) ? value.toFixed(2) : '0.00'}`;
-}
 
 export default function ShopInventoryScreen() {
   const user = auth.currentUser;
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
     if (!user) return;
@@ -50,15 +43,16 @@ export default function ShopInventoryScreen() {
             ...entry.data(),
           })) as Item[],
         );
+        setLoadError(false);
         setLoading(false);
       },
       (error) => {
         console.error('Could not load owner inventory:', error);
+        setLoadError(true);
         setLoading(false);
-        Alert.alert('Inventory unavailable', 'We could not load your listed items.');
       },
     );
-  }, [user]);
+  }, [user, reloadCount]);
 
   return (
     <Screen style={styles.screen}>
@@ -74,13 +68,23 @@ export default function ShopInventoryScreen() {
               <Text style={styles.subtitle}>{items.length} pieces listed</Text>
             </View>
             <View style={styles.headerIcon}>
-              <Ionicons name="shirt-outline" size={22} color={colors.primary} />
+              <Ionicons name="shirt-outline" size={22} color={colors.primaryDark} />
             </View>
           </View>
         }
         ListEmptyComponent={
           loading ? (
-            <ActivityIndicator size="large" color={colors.primary} style={styles.loader} />
+            <Loading message="Loading your inventory…" />
+          ) : loadError ? (
+            <ErrorState
+              title="Inventory unavailable"
+              message="We could not load your listed items. Check your connection and try again."
+              onRetry={() => {
+                setLoading(true);
+                setLoadError(false);
+                setReloadCount((count) => count + 1);
+              }}
+            />
           ) : (
             <EmptyState
               icon="shirt-outline"
@@ -103,19 +107,19 @@ export default function ShopInventoryScreen() {
                   <Image source={{ uri: item.photoUrl }} style={styles.photo} />
                 ) : (
                   <View style={[styles.photo, styles.photoFallback]}>
-                    <Ionicons name="shirt-outline" size={27} color={colors.primary} />
+                    <Ionicons name="shirt-outline" size={27} color={colors.primaryDark} />
                   </View>
                 )}
                 <View style={styles.itemDetails}>
                   <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
                   <Text style={styles.itemType}>{item.type}</Text>
                   <View style={styles.priceRow}>
-                    <Text style={styles.price}>{formatMoney(item.price)}<Text style={styles.day}> / day</Text></Text>
+                    <Text style={styles.price}>{formatPeso(item.price)}<Text style={styles.day}> / day</Text></Text>
                     <View style={[styles.badge, { backgroundColor: status.background }]}>
                       <Text style={[styles.badgeText, { color: status.color }]}>{status.label}</Text>
                     </View>
                   </View>
-                  <Text style={styles.deposit}>Deposit {formatMoney(item.deposit)}</Text>
+                  <Text style={styles.deposit}>Deposit {formatPeso(item.deposit)}</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={colors.muted} />
               </Card>
@@ -129,7 +133,7 @@ export default function ShopInventoryScreen() {
         onPress={() => router.push('/shop/add-item' as Href)}
         style={styles.fab}
       >
-        <Ionicons name="add" size={27} color="#FFFFFF" />
+        <Ionicons name="add" size={27} color={colors.onPrimary} />
       </Pressable>
     </Screen>
   );
@@ -144,7 +148,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 19,
   },
-  eyebrow: { color: colors.primary, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  eyebrow: { color: colors.primaryDark, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   title: { color: colors.text, fontSize: 27, fontWeight: '800', marginTop: 4 },
   subtitle: { color: colors.muted, fontSize: 13, marginTop: 4 },
   headerIcon: {
@@ -155,7 +159,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  loader: { marginTop: 54 },
   itemCard: {
     flexDirection: 'row',
     alignItems: 'center',
