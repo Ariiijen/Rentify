@@ -335,9 +335,9 @@ export default function ShopProfileScreen() {
               <Ionicons name="options-outline" size={20} color={colors.primaryDark} />
             </View>
             <View style={styles.linkText}>
-              <Text style={styles.linkTitle}>Rules per clothing type</Text>
+              <Text style={styles.linkTitle}>Clothing types</Text>
               <Text style={styles.linkSubtitle}>
-                Late fee per day and cleaning buffer days for each type
+                Home screen photo, late fee per day and cleaning buffer days
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />

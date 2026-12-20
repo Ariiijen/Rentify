@@ -33,10 +33,14 @@ import type { Category } from '@/domain/categories';
 import { isListed } from '@/domain/catalog';
 import { formatPeso } from '@/domain/money';
 import { useBreakpoint } from '@/hooks/use-breakpoint';
+import { useCategoryCovers } from '@/hooks/use-category-covers';
 import type { Item } from '@/types';
 
 export default function CustomerHomeScreen() {
   const { isPhone } = useBreakpoint();
+  // The shop's own artwork where it has uploaded any; the bundled photos
+  // stand in for the rest.
+  const covers = useCategoryCovers();
   const wideHeader = useWideHeader();
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
@@ -139,7 +143,11 @@ export default function CustomerHomeScreen() {
                   >
                     <View style={styles.categoryCard}>
                       <Image
-                        source={CATEGORY_IMAGES[category]}
+                        source={
+                          covers[category]
+                            ? { uri: covers[category] }
+                            : CATEGORY_IMAGES[category]
+                        }
                         style={styles.categoryImage}
                         resizeMode="cover"
                         accessibilityIgnoresInvertColors

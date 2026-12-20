@@ -23,6 +23,12 @@ export const PHOTO_LIMITS = {
   itemGallery: 200_000,
   /** Profile photos sit next to measurements and contact details. */
   avatar: 220_000,
+  /**
+   * The artwork behind a category card on the customer home. Each one has a
+   * document to itself, so it can afford to be larger than an avatar without
+   * weighing down anything else.
+   */
+  categoryCover: 300_000,
 } as const;
 
 export type PhotoKind = keyof typeof PHOTO_LIMITS;
@@ -35,6 +41,16 @@ const MAX_EDGE: Record<PhotoKind, number> = {
   item: 1200,
   itemGallery: 900,
   avatar: 512,
+  categoryCover: 1000,
+};
+
+/** The crop frame the picker offers, matching where the photo ends up. */
+const ASPECT: Record<PhotoKind, [number, number]> = {
+  item: [3, 4],
+  itemGallery: [3, 4],
+  avatar: [1, 1],
+  /** Category cards are wider than they are tall. */
+  categoryCover: [4, 3],
 };
 
 /**
@@ -134,7 +150,7 @@ export async function pickCompressedPhoto(
     const options: ImagePicker.ImagePickerOptions = {
       mediaTypes: ['images'],
       allowsEditing: true,
-      aspect: kind === 'avatar' ? [1, 1] : [3, 4],
+      aspect: ASPECT[kind],
       quality: 1,
     };
     const result =

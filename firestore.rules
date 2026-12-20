@@ -97,6 +97,17 @@ service cloud.firestore {
       allow write: if isShop() || isAdmin();
     }
 
+    // ---- category cover photos ---------------------------------------
+    //
+    // The artwork behind each category card on the customer home. Kept apart
+    // from itemTypeRules because these documents carry a photo each: the
+    // booking screens read the rules constantly and must not pay to download
+    // pictures they never show.
+    match /categoryCovers/{type} {
+      allow read: if isSignedIn();
+      allow write: if isShop() || isAdmin();
+    }
+
     // ---- shop costs --------------------------------------------------
     //
     // The shop's own bookkeeping. Customers never see it; an admin reads it
