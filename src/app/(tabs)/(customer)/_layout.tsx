@@ -4,9 +4,16 @@ import { AppHeader } from '@/components/app-header';
 import { TabBarIcon } from '@/components/ui/TabBarIcon';
 import { colors } from '@/constants/rentify-theme';
 
+/** Same reason as the shop tabs: without this, closing a pushed screen
+ *  lands on whichever tab happens to be last in the list. */
+export const unstable_settings = {
+  anchor: 'home',
+};
+
 export default function CustomerTabsLayout() {
   return (
     <Tabs
+      backBehavior="initialRoute"
       screenOptions={{
         // The header belongs to the navigator rather than to each screen, so
         // the wordmark and the icon row do not shift as tabs change.

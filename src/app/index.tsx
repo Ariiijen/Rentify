@@ -127,6 +127,21 @@ export default function AuthScreen() {
 
   const isSignUp = mode === 'signup';
 
+  /**
+   * Picking a different account type starts a different sign-in, so nothing
+   * typed for the previous one should be left sitting in the boxes. Moving
+   * between log in and sign up is the same person continuing, and keeps what
+   * they have already typed.
+   */
+  const clearForm = () => {
+    setFullName('');
+    setPhone('');
+    setEmail('');
+    setPassword('');
+    setShowPassword(false);
+    setError('');
+  };
+
   const switchMode = (next: 'login' | 'signup') => {
     setMode(next);
     setError('');
@@ -302,7 +317,7 @@ export default function AuthScreen() {
                       accessibilityState={{ selected }}
                       onPress={() => {
                         setRole(option);
-                        setError('');
+                        clearForm();
                       }}
                       style={styles.segmentButton}
                     >
