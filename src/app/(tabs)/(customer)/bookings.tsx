@@ -21,6 +21,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
 import { SectionHeading } from '@/components/ui/SectionHeading';
+import { TabLinks } from '@/components/ui/TabLinks';
 import { colors, radius, spacing } from '@/constants/rentify-theme';
 import { cancelBooking, InvalidBookingError } from '@/domain/bookings';
 import { formatDateRange, formatDisplayDate } from '@/domain/dates';
@@ -43,6 +44,18 @@ function describeStatus(booking: Booking): { label: string; tone: Tone } {
   return { label: BOOKING_STAGE_LABELS[stage], tone: 'success' };
 }
 
+/**
+ * A rental is history once it is back on the rack or never went out. Keeping
+ * those out of the main list stops a year of finished rentals from burying
+ * the one piece the customer actually has booked.
+ */
+const FINISHED: Booking['status'][] = ['returned', 'cancelled'];
+
+const VIEW_OPTIONS = [
+  { value: 'active', label: 'Active' },
+  { value: 'history', label: 'History' },
+];
+
 function bookingLines(booking: Booking): CartItem[] {
   if (booking.items?.length) return booking.items;
   if (booking.itemId) {
@@ -59,6 +72,7 @@ export default function MyBookingsScreen() {
   const [reloadCount, setReloadCount] = useState(0);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
+  const [view, setView] = useState('active');
 
   useEffect(() => {
     if (!user) return;
@@ -82,10 +96,16 @@ export default function MyBookingsScreen() {
     );
   }, [user, reloadCount]);
 
-  const upcoming = useMemo(
-    () => bookings.filter((booking) => booking.status !== 'cancelled').length,
+  const active = useMemo(
+    () => bookings.filter((booking) => !FINISHED.includes(booking.status)),
     [bookings],
   );
+  const history = useMemo(
+    () => bookings.filter((booking) => FINISHED.includes(booking.status)),
+    [bookings],
+  );
+  const showingHistory = view === 'history';
+  const visible = showingHistory ? history : active;
 
   const cancel = async (booking: Booking) => {
     const confirmed = await confirmAction(
@@ -130,25 +150,43 @@ export default function MyBookingsScreen() {
   return (
     <Screen style={styles.screen} contained>
       <FlatList
-        data={bookings}
+        data={visible}
         keyExtractor={(booking) => booking.id}
         contentContainerStyle={styles.list}
         ListHeaderComponent={
           <View style={styles.header}>
             <SectionHeading title="My bookings" />
             <Text style={styles.subtitle}>
-              {upcoming === 0
-                ? 'Reserve a piece and it will show up here.'
-                : `${upcoming} active ${upcoming === 1 ? 'booking' : 'bookings'}.`}
+              {showingHistory
+                ? history.length === 0
+                  ? 'Rentals you have finished will be kept here.'
+                  : `${history.length} past ${history.length === 1 ? 'rental' : 'rentals'}.`
+                : active.length === 0
+                  ? 'Reserve a piece and it will show up here.'
+                  : `${active.length} active ${active.length === 1 ? 'booking' : 'bookings'}.`}
             </Text>
+            <TabLinks
+              options={VIEW_OPTIONS}
+              value={view}
+              onChange={setView}
+              style={styles.viewTabs}
+            />
           </View>
         }
         ListEmptyComponent={
-          <EmptyState
-            icon="calendar-outline"
-            title="No bookings yet"
-            description="Your rental requests and receipts will appear here."
-          />
+          showingHistory ? (
+            <EmptyState
+              icon="time-outline"
+              title="No past rentals yet"
+              description="Once a rental is returned it moves here, receipt and all."
+            />
+          ) : (
+            <EmptyState
+              icon="calendar-outline"
+              title="No bookings yet"
+              description="Your rental requests and receipts will appear here."
+            />
+          )
         }
         renderItem={({ item }) => {
           const status = describeStatus(item);
@@ -282,6 +320,7 @@ const styles = StyleSheet.create({
   list: { paddingTop: 21, paddingBottom: 22, flexGrow: 1 },
   header: { marginBottom: spacing.md },
   subtitle: { color: colors.muted, fontSize: 13, textAlign: 'center' },
+  viewTabs: { marginTop: spacing.md },
   bookingCard: { padding: spacing.lg, marginBottom: spacing.md, gap: spacing.md },
   cardBody: {
     flexDirection: 'row',
