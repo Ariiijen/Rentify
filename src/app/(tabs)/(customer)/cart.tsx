@@ -131,13 +131,26 @@ export default function CartScreen() {
     }
     if (items.length === 0) return;
 
+    // A piece with no shop on it used to check out with an empty shopId,
+    // which filed a request no dashboard could ever list: the shop reads its
+    // queue by shopId, so the booking simply vanished. Better to stop here
+    // and say so than to take a request nobody will see.
+    const shopId = items[0].shopId;
+    if (!shopId) {
+      notify(
+        'This piece is not linked to a shop',
+        'We cannot send the request because no shop owns this listing yet. Please contact the shop so they can fix it.',
+      );
+      return;
+    }
+
     setSaving(true);
     try {
       // createBooking owns date validation, availability and the rules
       // snapshot, so the website, the app and the walk-in form agree.
       await createBooking({
         userId: user.uid,
-        shopId: items[0].shopId ?? '',
+        shopId,
         customerName: user.displayName || user.email || 'Customer',
         startDate,
         endDate,

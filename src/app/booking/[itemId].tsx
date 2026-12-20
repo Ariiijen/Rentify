@@ -105,6 +105,15 @@ export default function BookingScreen() {
       notify('Booking unavailable', 'This rental item could not be identified.');
       return;
     }
+    // Same reason as the cart: a request with no shop on it never reaches
+    // anyone's queue, because the shop lists its requests by shopId.
+    if (!item.shopId) {
+      notify(
+        'This piece is not linked to a shop',
+        'We cannot send the request because no shop owns this listing yet. Please contact the shop so they can fix it.',
+      );
+      return;
+    }
 
     setSaving(true);
     try {
@@ -112,7 +121,7 @@ export default function BookingScreen() {
       // availability rules cannot differ between entry points.
       await createBooking({
         userId: user.uid,
-        shopId: item.shopId ?? '',
+        shopId: item.shopId,
         customerName: user.displayName || user.email || 'Customer',
         startDate,
         endDate,
