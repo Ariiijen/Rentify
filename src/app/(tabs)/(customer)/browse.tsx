@@ -84,6 +84,31 @@ export default function BrowseScreen() {
   const [loadError, setLoadError] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
 
+  /** Everything except the category, which the tabs and the route own. */
+  const resetFilters = () => {
+    setSearch('');
+    setSort('newest');
+    setSelectedSize('All');
+    setSelectedColor('All');
+    setMinPrice('');
+    setMaxPrice('');
+    setStartDate('');
+    setEndDate('');
+  };
+
+  // Home opens this tab with a category attached, and the tab is never
+  // unmounted once visited, so without this the search text and filters from
+  // the last visit would still be narrowing the category just picked. Only a
+  // named category counts as an arrival: returning to the tab on its own
+  // leaves the params empty and must not wipe what the customer set up.
+  const [arrivedWith, setArrivedWith] = useState(category);
+  if (category && category !== arrivedWith) {
+    setArrivedWith(category);
+    setSelectedCategory(category);
+    setFiltersOpen(false);
+    resetFilters();
+  }
+
   const { rules: typeRules } = useTypeRules();
   const { isFree, loading: checkingDates, error: dateError } = useAvailability(
     startDate,
@@ -163,14 +188,15 @@ export default function BrowseScreen() {
       // legacy type (Filipiniana, Traditional) match the canonical category.
       const matchesCategory =
         selectedCategory === 'All' || normalizeCategory(item.type) === selectedCategory;
-      const matchesSearch =
-        !normalizedSearch ||
-        `${item.name} ${item.type} ${item.color ?? ''} ${item.size ?? ''}`
-          .toLowerCase()
-          .includes(normalizedSearch);
       const itemSizes = (item.sizes ?? (item.size ? [item.size] : [])).map((size) =>
         size.trim().toUpperCase(),
       );
+      // The name and nothing else. Searching the category, colour and size
+      // too meant "gown" returned every gown in the shop rather than the
+      // pieces actually called that, and each of those has its own control
+      // in the row above.
+      const matchesSearch =
+        !normalizedSearch || (item.name ?? '').toLowerCase().includes(normalizedSearch);
       const matchesSize = selectedSize === 'All' || itemSizes.includes(selectedSize);
       const matchesColor =
         selectedColor === 'All' ||
@@ -205,6 +231,9 @@ export default function BrowseScreen() {
     (selectedColor === 'All' ? 0 : 1) +
     (priceBound(minPrice) === null && priceBound(maxPrice) === null ? 0 : 1) +
     (datesApplied ? 1 : 0);
+  // The search box and the sort order narrow the grid just as much as the
+  // chips do, so the way out has to clear them too.
+  const anythingApplied = activeFilterCount > 0 || sort !== 'newest' || search.trim() !== '';
 
   /**
    * Cells stretch to fill their row, so a half-empty last row would show
@@ -260,9 +289,9 @@ export default function BrowseScreen() {
               <TextInput
                 value={search}
                 onChangeText={setSearch}
-                placeholder="Search"
+                placeholder="Search by name"
                 placeholderTextColor={colors.muted}
-                accessibilityLabel="Search rentals"
+                accessibilityLabel="Search rentals by name"
                 returnKeyType="search"
                 style={styles.searchPill}
               />
@@ -387,6 +416,17 @@ export default function BrowseScreen() {
                   <Text style={styles.dateFilterError}>
                     We could not check those dates. Availability is confirmed again when you book.
                   </Text>
+                ) : null}
+
+                {anythingApplied ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={resetFilters}
+                    style={styles.clearAll}
+                  >
+                    <Ionicons name="close-circle-outline" size={15} color={colors.text} />
+                    <Text style={styles.clearAllText}>Clear search and filters</Text>
+                  </Pressable>
                 ) : null}
               </View>
             ) : null}
@@ -542,6 +582,18 @@ const styles = StyleSheet.create({
   dateFilterError: { color: colors.danger, fontSize: 11, lineHeight: 16 },
   clearDates: { minHeight: 36, justifyContent: 'center', alignSelf: 'flex-start' },
   clearDatesText: { color: colors.primaryDark, fontSize: 12, fontWeight: '700' },
+  clearAll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  clearAllText: { color: colors.text, fontSize: 12, fontWeight: '700' },
   gridRow: {
     gap: spacing.lg,
   },

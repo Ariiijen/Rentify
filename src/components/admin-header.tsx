@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { signOut } from 'firebase/auth';
 
 import { auth } from '../../firebaseConfig';
+import { confirmAction } from '@/components/ui/alert-host';
 import { ADMIN_HOME, BackButton } from '@/components/ui/BackButton';
 import { colors, radius, spacing } from '@/constants/rentify-theme';
 
@@ -49,9 +50,19 @@ export function AdminHeader({ active, title, subtitle }: AdminHeaderProps) {
           accessibilityRole="button"
           accessibilityLabel="Sign out"
           onPress={() => {
-            void signOut(auth).catch((error: unknown) => {
-              console.error('Could not sign out:', error);
-            });
+            void (async () => {
+              const confirmed = await confirmAction(
+                'Log out of Rentify?',
+                'You will need to sign in again to manage the shop.',
+                { confirmLabel: 'Log out', destructive: true },
+              );
+              if (!confirmed) return;
+              try {
+                await signOut(auth);
+              } catch (error) {
+                console.error('Could not sign out:', error);
+              }
+            })();
           }}
           style={styles.signOut}
         >

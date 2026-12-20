@@ -50,6 +50,8 @@ const ROLE_LABELS: Record<SignUpRole, string> = {
   shop: 'Shop owner',
 };
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 function getAuthErrorMessage(error: unknown) {
   const code =
     typeof error === 'object' && error !== null && 'code' in error
@@ -138,7 +140,13 @@ export default function AuthScreen() {
       setError('Enter your email and password to continue.');
       return;
     }
-    if (password.length < 6) {
+    if (!EMAIL_PATTERN.test(normalizedEmail)) {
+      setError('Enter a valid email address, like name@example.com.');
+      return;
+    }
+    // Only on sign-up: a short password on the log-in tab is simply a wrong
+    // password, and saying otherwise tells the visitor our policy instead.
+    if (isSignUp && password.length < 6) {
       setError('Choose a password with at least 6 characters.');
       return;
     }
@@ -375,6 +383,15 @@ export default function AuthScreen() {
                   }
                 />
 
+                {/* Above the button rather than below it: the card is tall
+                    enough in sign-up mode that anything under the button can
+                    sit off the bottom of a phone screen. */}
+                {error ? (
+                  <Text accessibilityRole="alert" style={styles.error}>
+                    {error}
+                  </Text>
+                ) : null}
+
                 <Pressable
                   accessibilityRole="button"
                   disabled={busy}
@@ -389,12 +406,6 @@ export default function AuthScreen() {
                   </Text>
                 </Pressable>
               </View>
-
-              {error ? (
-                <Text accessibilityRole="alert" style={styles.error}>
-                  {error}
-                </Text>
-              ) : null}
 
               <View style={styles.switchRow}>
                 <Text style={styles.switchText}>
@@ -630,7 +641,6 @@ const styles = StyleSheet.create({
     color: colors.danger,
     fontSize: 14,
     lineHeight: 20,
-    marginTop: 16,
   },
   switchRow: {
     flexDirection: 'row',

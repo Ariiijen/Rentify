@@ -7,7 +7,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { Ionicons } from '@expo/vector-icons';
 
 import { auth, db } from '../../../../firebaseConfig';
-import { notify } from '@/components/ui/alert-host';
+import { confirmAction, notify } from '@/components/ui/alert-host';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -99,6 +99,12 @@ export default function CustomerProfileScreen() {
   }, [user]);
 
   const logout = async () => {
+    const confirmed = await confirmAction(
+      'Log out of Rentify?',
+      'You will need to sign in again to see your bookings and wishlist.',
+      { confirmLabel: 'Log out', destructive: true },
+    );
+    if (!confirmed) return;
     setSigningOut(true);
     try {
       await signOut(auth);

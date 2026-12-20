@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 
+import { DatePickerButton } from '@/components/ui/date-picker-button';
 import { colors, radius, spacing } from '@/constants/rentify-theme';
 import { formatDisplayDateWithWeekday, isValidDateKey } from '@/domain/dates';
 
@@ -18,9 +19,9 @@ interface DateFieldProps {
 }
 
 /**
- * Date entry as a plain `YYYY-MM-DD` text field. On the web this renders a
- * native `<input type="date">` picker; on phones it stays a keyboard field so
- * no extra native module is required.
+ * Date entry as a `YYYY-MM-DD` field. On the web this renders a native
+ * `<input type="date">` picker; on phones the text stays typable and a
+ * calendar button beside it opens the system date picker.
  */
 export function DateField({
   label,
@@ -45,24 +46,32 @@ export function DateField({
   return (
     <View style={[styles.container, style]}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        value={value}
-        onChangeText={onChangeText}
-        onFocus={() => setFocused(true)}
-        onBlur={() => {
-          setFocused(false);
-          onBlur?.();
-        }}
-        placeholder="YYYY-MM-DD"
-        placeholderTextColor={colors.muted}
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="numbers-and-punctuation"
-        maxLength={10}
-        style={[styles.input, focused && styles.focused, message && styles.invalid]}
-        {...webProps}
-      />
+      <View style={styles.inputRow}>
+        <TextInput
+          accessibilityLabel={label}
+          value={value}
+          onChangeText={onChangeText}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            onBlur?.();
+          }}
+          placeholder="YYYY-MM-DD"
+          placeholderTextColor={colors.muted}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="numbers-and-punctuation"
+          maxLength={10}
+          style={[
+            styles.input,
+            Platform.OS !== 'web' && styles.inputWithPicker,
+            focused && styles.focused,
+            message && styles.invalid,
+          ]}
+          {...webProps}
+        />
+        <DatePickerButton label={label} value={value} onChange={onChangeText} />
+      </View>
       {message ? (
         <Text style={styles.error}>{message}</Text>
       ) : !hideHint && isValidDateKey(value) ? (
@@ -81,6 +90,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '500',
   },
+  inputRow: {
+    justifyContent: 'center',
+  },
   input: {
     minHeight: 44,
     borderRadius: radius.sharp,
@@ -90,6 +102,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm + 2,
     color: colors.text,
     fontSize: 14,
+  },
+  /** Room for the calendar button, which sits over the right-hand edge. */
+  inputWithPicker: {
+    paddingRight: 44,
   },
   focused: {
     borderColor: colors.text,

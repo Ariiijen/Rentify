@@ -22,7 +22,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 
 import { auth, db } from '../../../../firebaseConfig';
-import { notify } from '@/components/ui/alert-host';
+import { confirmAction, notify } from '@/components/ui/alert-host';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -197,6 +197,12 @@ export default function ShopProfileScreen() {
   };
 
   const logout = async () => {
+    const confirmed = await confirmAction(
+      'Log out of Rentify?',
+      'You will need to sign in again to manage bookings and inventory.',
+      { confirmLabel: 'Log out', destructive: true },
+    );
+    if (!confirmed) return;
     setSigningOut(true);
     try {
       await signOut(auth);
