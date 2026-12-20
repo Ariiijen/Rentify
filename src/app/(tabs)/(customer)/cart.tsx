@@ -238,7 +238,7 @@ export default function CartScreen() {
           </Card>
         )}
         ListFooterComponent={
-          items.length === 0 || loading ? null : (
+          items.length === 0 || loading ? undefined : (
             <View style={styles.checkoutSection}>
               <Text style={styles.sectionTitle}>Rental dates</Text>
               <Card style={styles.dateCard}>

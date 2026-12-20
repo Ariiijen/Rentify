@@ -313,7 +313,7 @@ export default function ShopDashboardScreen() {
                 onPress={() => router.push('/shop/costs' as Href)}
               />
             </View>
-          ) : null
+          ) : undefined
         }
       />
     </Screen>

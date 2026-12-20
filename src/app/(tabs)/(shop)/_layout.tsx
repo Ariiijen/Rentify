@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 
+import { TabBarIcon } from '@/components/ui/TabBarIcon';
 import { colors } from '@/constants/rentify-theme';
 
 export default function ShopTabsLayout() {
@@ -28,7 +28,7 @@ export default function ShopTabsLayout() {
         options={{
           title: 'Dashboard',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="grid-outline" color={color} size={size} />
+            <TabBarIcon name="grid-outline" color={color} size={size} />
           ),
         }}
       />
@@ -37,7 +37,7 @@ export default function ShopTabsLayout() {
         options={{
           title: 'Inventory',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="shirt-outline" color={color} size={size} />
+            <TabBarIcon name="shirt-outline" color={color} size={size} />
           ),
         }}
       />
@@ -46,7 +46,7 @@ export default function ShopTabsLayout() {
         options={{
           title: 'Board',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="albums-outline" color={color} size={size} />
+            <TabBarIcon name="albums-outline" color={color} size={size} />
           ),
         }}
       />
@@ -55,7 +55,7 @@ export default function ShopTabsLayout() {
         options={{
           title: 'Profile',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="person-outline" color={color} size={size} />
+            <TabBarIcon name="person-outline" color={color} size={size} />
           ),
         }}
       />

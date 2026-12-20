@@ -270,7 +270,7 @@ export default function MyBookingsScreen() {
               <Text style={styles.browseMoreText}>Browse more rentals</Text>
               <Ionicons name="arrow-forward" size={15} color={colors.primaryDark} />
             </Pressable>
-          ) : null
+          ) : undefined
         }
       />
     </Screen>

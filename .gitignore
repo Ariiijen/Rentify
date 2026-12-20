@@ -27,6 +27,7 @@ yarn-debug.*
 yarn-error.*
 expo-*.log
 .cursor/debug-*.log
+.cursor/devserver.log
 *.stackdump
 
 # macOS

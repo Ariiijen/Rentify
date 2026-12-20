@@ -80,7 +80,9 @@ export async function saveTextFile(
   // than fail on a name that already exists.
   if (file.exists) file.delete();
   file.create();
-  file.write(contents);
+  // Awaited because the share sheet below would otherwise open on a file
+  // that is still being written.
+  await file.write(contents);
 
   if (!(await Sharing.isAvailableAsync())) {
     return { status: 'noShareTarget', path: file.uri };

@@ -1,7 +1,7 @@
 import { Tabs } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 
 import { AppHeader } from '@/components/app-header';
+import { TabBarIcon } from '@/components/ui/TabBarIcon';
 import { colors } from '@/constants/rentify-theme';
 
 export default function CustomerTabsLayout() {
@@ -31,7 +31,7 @@ export default function CustomerTabsLayout() {
         options={{
           title: 'Home',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="home-outline" color={color} size={size} />
+            <TabBarIcon name="home-outline" color={color} size={size} />
           ),
         }}
       />
@@ -40,7 +40,7 @@ export default function CustomerTabsLayout() {
         options={{
           title: 'Browse',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="search-outline" color={color} size={size} />
+            <TabBarIcon name="search-outline" color={color} size={size} />
           ),
         }}
       />
@@ -49,7 +49,7 @@ export default function CustomerTabsLayout() {
         options={{
           title: 'My Bookings',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="receipt-outline" color={color} size={size} />
+            <TabBarIcon name="receipt-outline" color={color} size={size} />
           ),
         }}
       />
@@ -58,7 +58,7 @@ export default function CustomerTabsLayout() {
         options={{
           title: 'Saved',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="heart-outline" color={color} size={size} />
+            <TabBarIcon name="heart-outline" color={color} size={size} />
           ),
         }}
       />
@@ -67,7 +67,7 @@ export default function CustomerTabsLayout() {
         options={{
           title: 'Profile',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="person-outline" color={color} size={size} />
+            <TabBarIcon name="person-outline" color={color} size={size} />
           ),
         }}
       />
