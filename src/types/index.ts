@@ -208,6 +208,12 @@ export interface Booking {
   /** Last day held for this booking, after grace and cleaning. Inclusive. */
   blockedUntil?: string;
   deposit?: number;
+  /**
+   * The shop's payment instructions as they read when the booking was made.
+   * Snapshotted rather than looked up so an old receipt still says where the
+   * money went, even after the shop rewrites its profile.
+   */
+  paymentDetails?: string;
   /** How the deposit was taken, recorded at pickup. */
   depositMethod?: DepositMethod;
   /** What the shop kept back from the deposit, and what went home. */

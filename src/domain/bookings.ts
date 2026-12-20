@@ -197,6 +197,15 @@ export async function createBooking(input: CreateBookingInput): Promise<string> 
 
     if (conflicts.length > 0) throw new UnavailableError(conflicts);
 
+    // Taken once, here, so the receipt can say where the money goes without
+    // a second read wherever it is shown, and so a receipt pulled up a year
+    // later still quotes the instructions that applied on the day. Read
+    // before the writes below, as Firestore transactions require.
+    const shopSnapshot = await transaction.get(doc(db, 'users', input.shopId));
+    const shopPolicies = (shopSnapshot.data()?.policies ?? {}) as Record<string, unknown>;
+    const paymentDetails =
+      typeof shopPolicies.paymentDetails === 'string' ? shopPolicies.paymentDetails.trim() : '';
+
     const bookingRef = doc(collection(db, 'bookings'));
 
     const items: CartItem[] = planned.map(({ line, rules }) => ({
@@ -260,6 +269,7 @@ export async function createBooking(input: CreateBookingInput): Promise<string> 
       lateFeePerDay,
       bufferDays,
       graceDays: RETURN_GRACE_DAYS,
+      ...(paymentDetails ? { paymentDetails } : {}),
       blockedUntil: blockedUntil(input.endDate, bufferDays, RETURN_GRACE_DAYS),
       pieces,
       createdAt: serverTimestamp(),

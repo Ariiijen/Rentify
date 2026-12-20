@@ -135,6 +135,13 @@ export function Receipt({ booking, title = 'Receipt', style }: ReceiptProps) {
         The {formatPeso(deposit)} deposit is handled separately from this total.
       </Text>
 
+      {booking.paymentDetails ? (
+        <View style={styles.payment}>
+          <Text style={styles.paymentTitle}>How to pay</Text>
+          <Text style={styles.paymentText}>{booking.paymentDetails}</Text>
+        </View>
+      ) : null}
+
       {pieces.length > 0 ? (
         <View style={styles.pieces}>
           <Text style={styles.piecesTitle}>Pieces in this set</Text>
@@ -171,6 +178,14 @@ const styles = StyleSheet.create({
   valueMuted: { color: colors.muted },
   divider: { height: 1, backgroundColor: colors.border, marginVertical: 2 },
   footnote: { color: colors.muted, fontSize: 10, lineHeight: 15 },
+  payment: {
+    gap: 3,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: spacing.sm,
+  },
+  paymentTitle: { color: colors.text, fontSize: 11, fontWeight: '800' },
+  paymentText: { color: colors.muted, fontSize: 11, lineHeight: 16 },
   pieces: {
     gap: 3,
     borderTopWidth: 1,

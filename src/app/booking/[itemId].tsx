@@ -6,6 +6,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 
 import { auth, db } from '../../../firebaseConfig';
 import { notify, showAlert } from '@/components/ui/alert-host';
+import { PaymentNote } from '@/components/payment-note';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DateField } from '@/components/ui/DateField';
@@ -27,6 +28,7 @@ import {
   rulesForType,
 } from '@/domain/rules';
 import { formatDisplayDate, isValidDateKey } from '@/domain/dates';
+import { useShopPolicies } from '@/hooks/use-shop-policies';
 import { useTypeRules } from '@/hooks/use-type-rules';
 import type { Item } from '@/types';
 
@@ -43,6 +45,7 @@ export default function BookingScreen() {
   const [itemLoading, setItemLoading] = useState(Boolean(itemId));
   const [loadError, setLoadError] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
+  const shopPolicies = useShopPolicies(item?.shopId);
 
   useEffect(() => {
     const user = auth.currentUser;
@@ -245,6 +248,12 @@ export default function BookingScreen() {
             </View>
           ) : null}
 
+          <PaymentNote
+            paymentDetails={shopPolicies.paymentDetails}
+            depositPolicy={shopPolicies.depositPolicy}
+            style={styles.paymentNote}
+          />
+
           <Text style={styles.note}>
             You have {RETURN_GRACE_DAYS} days after your return date to bring it back for free.
             Dates are checked against existing reservations and cleaning days before your
@@ -320,6 +329,9 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 14,
     fontWeight: '700',
+  },
+  paymentNote: {
+    marginTop: 4,
   },
   note: {
     color: colors.muted,

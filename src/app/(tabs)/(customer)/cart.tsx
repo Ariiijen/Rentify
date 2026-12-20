@@ -7,6 +7,7 @@ import { deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
 
 import { auth, db } from '../../../../firebaseConfig';
 import { notify, showAlert } from '@/components/ui/alert-host';
+import { PaymentNote } from '@/components/payment-note';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DateField } from '@/components/ui/DateField';
@@ -23,6 +24,7 @@ import {
 import { isValidDateKey } from '@/domain/dates';
 import { formatPeso } from '@/domain/money';
 import { rentalDays as countRentalDays } from '@/domain/rules';
+import { useShopPolicies } from '@/hooks/use-shop-policies';
 import { useTypeRules } from '@/hooks/use-type-rules';
 import type { CartItem } from '@/types';
 
@@ -62,6 +64,8 @@ export default function CartScreen() {
     }
     return countRentalDays(startDate, endDate);
   }, [endDate, startDate]);
+
+  const shopPolicies = useShopPolicies(items[0]?.shopId);
 
   const rentalSubtotal = useMemo(
     () => items.reduce((total, item) => total + item.price * rentalDays, 0),
@@ -283,6 +287,10 @@ export default function CartScreen() {
                   <Text style={styles.grandTotal}>{formatPeso(rentalSubtotal + depositTotal)}</Text>
                 </View>
               </Card>
+              <PaymentNote
+                paymentDetails={shopPolicies.paymentDetails}
+                depositPolicy={shopPolicies.depositPolicy}
+              />
               <Button
                 title="Checkout"
                 icon="lock-closed-outline"
