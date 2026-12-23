@@ -7,7 +7,8 @@
 import { useEffect, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 
-import { auth, db } from '../../firebaseConfig';
+import { db } from '../../firebaseConfig';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import type { Expense } from '@/types';
 
 export interface ShopExpensesState {
@@ -18,7 +19,7 @@ export interface ShopExpensesState {
 }
 
 export function useShopExpenses(): ShopExpensesState {
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);

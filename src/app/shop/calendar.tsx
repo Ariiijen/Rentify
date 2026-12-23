@@ -17,7 +17,7 @@ import type { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 
-import { auth, db } from '../../../firebaseConfig';
+import { db } from '../../../firebaseConfig';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -37,6 +37,7 @@ import {
   todayKey,
   weekdayIndex,
 } from '@/domain/dates';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { useShopItems } from '@/hooks/use-shop-items';
 import { useTypeRules } from '@/hooks/use-type-rules';
 import type { Booking } from '@/types';
@@ -69,7 +70,7 @@ const LEGEND: CalendarTone[] = [
 ];
 
 export default function ShopCalendarScreen() {
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const today = todayKey();
   const { items, loading: itemsLoading, error: itemsError, retry } = useShopItems();
   const { rules: typeRules, loading: rulesLoading } = useTypeRules();

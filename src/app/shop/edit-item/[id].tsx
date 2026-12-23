@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
 
-import { auth, db } from '../../../../firebaseConfig';
+import { db } from '../../../../firebaseConfig';
 import { notify } from '@/components/ui/alert-host';
 import { PhotoGalleryField } from '@/components/photo-gallery-field';
 import { Button } from '@/components/ui/Button';
@@ -16,6 +16,7 @@ import { TextField } from '@/components/ui/TextField';
 import { colors } from '@/constants/rentify-theme';
 import { CATEGORIES, normalizeCategory } from '@/domain/categories';
 import type { Category } from '@/domain/categories';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { MAX_ITEM_PHOTOS } from '@/lib/photos';
 import type { ItemStatus } from '@/types';
 
@@ -27,7 +28,7 @@ const itemStatuses: ('available' | 'cleaning' | 'repair')[] = [
 
 export default function EditShopItemScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const [name, setName] = useState('');
   const [category, setCategory] = useState<Category>(CATEGORIES[0]);
   const [price, setPrice] = useState('');

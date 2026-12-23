@@ -6,15 +6,16 @@ import { useEffect, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { doc, getDoc } from 'firebase/firestore';
 
-import { auth, db } from '../../firebaseConfig';
+import { db } from '../../firebaseConfig';
 import { ChatThread } from '@/components/chat-thread';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import type { UserProfile } from '@/types';
 
 export default function CustomerMessagesScreen() {
   // Set when the chat is opened from a booking, so the shop sees what it is about.
   const { bookingId, about } = useLocalSearchParams<{ bookingId?: string; about?: string }>();
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const [senderName, setSenderName] = useState<string | undefined>(undefined);
 
   useEffect(() => {

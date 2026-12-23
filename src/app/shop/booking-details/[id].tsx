@@ -12,7 +12,7 @@ import type { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { collection, doc, getDocs, onSnapshot, query, where } from 'firebase/firestore';
 
-import { auth, db } from '../../../../firebaseConfig';
+import { db } from '../../../../firebaseConfig';
 import { Receipt } from '@/components/receipt';
 import { notify } from '@/components/ui/alert-host';
 import { Badge } from '@/components/ui/Badge';
@@ -40,6 +40,7 @@ import {
   nextStageLabel,
   stageForBooking,
 } from '@/domain/rules';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { notifyCustomer } from '@/lib/notifications';
 import { BOOKING_STAGE_LABELS } from '@/types';
 import type { Booking } from '@/types';
@@ -64,7 +65,7 @@ function itemSummary(booking: Booking): string {
 
 export default function ShopBookingDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const [booking, setBooking] = useState<Booking | null>(null);
   const [loading, setLoading] = useState(true);
   const [notOwned, setNotOwned] = useState(false);

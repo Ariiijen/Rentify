@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 
-import { auth, db } from '../../../firebaseConfig';
+import { db } from '../../../firebaseConfig';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -20,6 +20,7 @@ import { colors, spacing } from '@/constants/rentify-theme';
 import { formatDateRange } from '@/domain/dates';
 import { formatPeso } from '@/domain/money';
 import { bookingIncome } from '@/domain/sales';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { BOOKING_STATUS_LABELS } from '@/types';
 import type { Booking, BookingStatus } from '@/types';
 
@@ -31,7 +32,7 @@ function statusTone(status: BookingStatus): 'success' | 'warning' | 'danger' | '
 }
 
 export default function RentalHistoryScreen() {
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);

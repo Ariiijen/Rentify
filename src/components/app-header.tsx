@@ -14,10 +14,11 @@ import type { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { doc, onSnapshot } from 'firebase/firestore';
 
-import { auth, db } from '../../firebaseConfig';
+import { db } from '../../firebaseConfig';
 import { NotificationBell } from '@/components/notification-bell';
 import { BackButton } from '@/components/ui/BackButton';
 import { colors, maxContentWidth, radius, spacing } from '@/constants/rentify-theme';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { useBreakpoint } from '@/hooks/use-breakpoint';
 
 export const ANNOUNCEMENT = 'Your next occasion, your perfect outfit.';
@@ -57,7 +58,7 @@ function useFirstName(userId: string | undefined): string {
 
 export function AppHeader() {
   const wide = useWideHeader();
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const firstName = useFirstName(user?.uid);
 
   return (

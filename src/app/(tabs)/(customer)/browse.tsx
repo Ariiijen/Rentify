@@ -13,7 +13,7 @@ import {
   where,
 } from 'firebase/firestore';
 
-import { auth, db } from '../../../../firebaseConfig';
+import { db } from '../../../../firebaseConfig';
 import { notify } from '@/components/ui/alert-host';
 import { DateField } from '@/components/ui/DateField';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -27,6 +27,7 @@ import { isListed } from '@/domain/catalog';
 import { CATEGORY_FILTERS, normalizeCategory } from '@/domain/categories';
 import { formatDisplayDate } from '@/domain/dates';
 import { formatPeso } from '@/domain/money';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { useAvailability } from '@/hooks/use-availability';
 import { useBreakpoint } from '@/hooks/use-breakpoint';
 import { useTypeRules } from '@/hooks/use-type-rules';
@@ -65,7 +66,7 @@ export default function BrowseScreen() {
   const { category } = useLocalSearchParams<{ category?: string }>();
   const { isPhone } = useBreakpoint();
   const columns = isPhone ? 2 : 4;
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const [items, setItems] = useState<Item[]>([]);
   const [selectedCategory, setSelectedCategory] = useState(category ?? 'All');
   const [search, setSearch] = useState('');

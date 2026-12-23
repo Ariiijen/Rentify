@@ -32,6 +32,7 @@ import { Screen } from '@/components/ui/Screen';
 import { TextField } from '@/components/ui/TextField';
 import { colors } from '@/constants/rentify-theme';
 import { formatPeso } from '@/domain/money';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { pickCompressedPhoto } from '@/lib/photos';
 import type { Booking, CartItem, Item } from '@/types';
 
@@ -44,7 +45,7 @@ function includesItem(booking: Booking, itemId: string) {
 }
 
 export default function ShopProfileScreen() {
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const dirtyRef = useRef(false);
   const [items, setItems] = useState<Item[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);

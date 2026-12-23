@@ -14,7 +14,6 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { auth } from '../../firebaseConfig';
 import { notify } from '@/components/ui/alert-host';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -27,6 +26,7 @@ import { categoryLabel } from '@/domain/categories';
 import { createBooking, InvalidBookingError, UnavailableError } from '@/domain/bookings';
 import { isValidDateKey } from '@/domain/dates';
 import { formatPeso, formatPesoPerDay } from '@/domain/money';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import {
   RETURN_GRACE_DAYS,
   blockedUntil,
@@ -56,7 +56,7 @@ export function WalkInForm({
   initialEndDate,
   onCreated,
 }: WalkInFormProps) {
-  const user = auth.currentUser;
+  const user = useAuthUser();
 
   const [itemId, setItemId] = useState<string | null>(initialItemId);
   const [customerName, setCustomerName] = useState('');

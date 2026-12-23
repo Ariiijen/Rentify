@@ -8,7 +8,8 @@
 import { useEffect, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 
-import { auth, db } from '../../firebaseConfig';
+import { db } from '../../firebaseConfig';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import type { Booking } from '@/types';
 
 export interface ShopBookingsState {
@@ -19,7 +20,7 @@ export interface ShopBookingsState {
 }
 
 export function useShopBookings(): ShopBookingsState {
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);

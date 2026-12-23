@@ -5,7 +5,7 @@ import type { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 
-import { auth, db } from '../../../../firebaseConfig';
+import { db } from '../../../../firebaseConfig';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -13,6 +13,7 @@ import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
 import { colors } from '@/constants/rentify-theme';
 import { formatPeso } from '@/domain/money';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import type { Item, ItemStatus } from '@/types';
 
 const statusColors: Record<ItemStatus, { label: string; color: string; background: string }> = {
@@ -26,7 +27,7 @@ const statusColors: Record<ItemStatus, { label: string; color: string; backgroun
 
 
 export default function ShopInventoryScreen() {
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);

@@ -18,7 +18,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 
-import { auth, db } from '../../../../firebaseConfig';
+import { db } from '../../../../firebaseConfig';
 import { notify } from '@/components/ui/alert-host';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -27,11 +27,12 @@ import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
 import { colors } from '@/constants/rentify-theme';
 import { formatPeso } from '@/domain/money';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import type { Item } from '@/types';
 
 
 export default function CustomerWishlistScreen() {
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);

@@ -5,7 +5,7 @@ import type { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
 
-import { auth, db } from '../../../firebaseConfig';
+import { db } from '../../../firebaseConfig';
 import { PhotoCarousel } from '@/components/photo-carousel';
 import { notify, showAlert } from '@/components/ui/alert-host';
 import { Button } from '@/components/ui/Button';
@@ -15,6 +15,7 @@ import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
 import { colors, palette, radius, spacing } from '@/constants/rentify-theme';
 import { formatPeso } from '@/domain/money';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import type { CartItem, Item, ItemStatus, UserRole } from '@/types';
 
 const statuses: ItemStatus[] = [
@@ -39,7 +40,7 @@ const sizeGuides = [
 
 export default function ItemDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const [item, setItem] = useState<Item | null>(null);
   const [shopProfile, setShopProfile] = useState<{ shopId: string; name: string } | null>(null);
   const [role, setRole] = useState<UserRole | null>(null);

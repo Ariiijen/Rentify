@@ -5,7 +5,7 @@ import type { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 
-import { auth, db } from '../../../../firebaseConfig';
+import { db } from '../../../../firebaseConfig';
 import { notify } from '@/components/ui/alert-host';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -30,6 +30,7 @@ import {
   stageForBooking,
 } from '@/domain/rules';
 import type { BoardColumn } from '@/domain/rules';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { useBreakpoint } from '@/hooks/use-breakpoint';
 import type { Booking } from '@/types';
 
@@ -39,7 +40,7 @@ function itemNames(booking: Booking) {
 }
 
 export default function ShopStatusBoardScreen() {
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const { isDesktop } = useBreakpoint();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [column, setColumn] = useState<BoardColumn>('pending');

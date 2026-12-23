@@ -20,7 +20,7 @@ import {
   where,
 } from 'firebase/firestore';
 
-import { auth, db } from '../../../firebaseConfig';
+import { db } from '../../../firebaseConfig';
 import { notify } from '@/components/ui/alert-host';
 import { BackButton } from '@/components/ui/BackButton';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -30,6 +30,7 @@ import { Screen } from '@/components/ui/Screen';
 import { colors } from '@/constants/rentify-theme';
 import { isListed } from '@/domain/catalog';
 import { formatPesoWhole } from '@/domain/money';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import type { Booking, CartItem, Item, UserRole } from '@/types';
 
 type ShopProfile = {
@@ -68,7 +69,7 @@ function timestampMillis(item: Item) {
 
 export default function ShopProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const [role, setRole] = useState<UserRole | null>(null);
   const [roleLoading, setRoleLoading] = useState(true);
   const [shop, setShop] = useState<ShopProfile | null>(null);

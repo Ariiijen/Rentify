@@ -5,7 +5,7 @@ import type { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
 
-import { auth, db } from '../../../../firebaseConfig';
+import { db } from '../../../../firebaseConfig';
 import { notify, showAlert } from '@/components/ui/alert-host';
 import { PaymentNote } from '@/components/payment-note';
 import { Button } from '@/components/ui/Button';
@@ -24,13 +24,14 @@ import {
 import { isValidDateKey } from '@/domain/dates';
 import { formatPeso } from '@/domain/money';
 import { rentalDays as countRentalDays } from '@/domain/rules';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { useShopPolicies } from '@/hooks/use-shop-policies';
 import { useTypeRules } from '@/hooks/use-type-rules';
 import type { CartItem } from '@/types';
 
 
 export default function CartScreen() {
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const { rules: typeRules } = useTypeRules();
   const [items, setItems] = useState<CartItem[]>([]);
   const [startDate, setStartDate] = useState('');

@@ -10,7 +10,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 
-import { auth, db } from '../../../../firebaseConfig';
+import { db } from '../../../../firebaseConfig';
 import { Receipt } from '@/components/receipt';
 import { confirmAction, notify } from '@/components/ui/alert-host';
 import { Badge } from '@/components/ui/Badge';
@@ -27,6 +27,7 @@ import { cancelBooking, InvalidBookingError } from '@/domain/bookings';
 import { formatDateRange, formatDisplayDate } from '@/domain/dates';
 import { formatPeso, formatPesoPerDay } from '@/domain/money';
 import { describeDaysLeft, returnDeadline, stageForBooking } from '@/domain/rules';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { BOOKING_STAGE_LABELS } from '@/types';
 import type { Booking, CartItem } from '@/types';
 
@@ -65,7 +66,7 @@ function bookingLines(booking: Booking): CartItem[] {
 }
 
 export default function MyBookingsScreen() {
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);

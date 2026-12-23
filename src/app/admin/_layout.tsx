@@ -12,14 +12,15 @@ import { Redirect, Stack } from 'expo-router';
 import type { Href } from 'expo-router';
 import { doc, onSnapshot } from 'firebase/firestore';
 
-import { auth, db } from '../../../firebaseConfig';
+import { db } from '../../../firebaseConfig';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { ADMIN_HOME, BackButton } from '@/components/ui/BackButton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Loading } from '@/components/ui/Loading';
 import { colors } from '@/constants/rentify-theme';
 
 export default function AdminLayout() {
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const [role, setRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);

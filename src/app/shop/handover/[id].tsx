@@ -14,7 +14,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 
-import { auth, db } from '../../../../firebaseConfig';
+import { db } from '../../../../firebaseConfig';
 import { confirmAction, notify } from '@/components/ui/alert-host';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -41,6 +41,7 @@ import {
   isValidDateKey,
   todayKey,
 } from '@/domain/dates';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { notifyCustomer } from '@/lib/notifications';
 import { formatPeso, formatPesoPerDay, parseAmount } from '@/domain/money';
 import {
@@ -97,7 +98,7 @@ function buildChecklist(booking: Booking): BookingPiece[] {
 
 export default function HandoverScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const [booking, setBooking] = useState<Booking | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);

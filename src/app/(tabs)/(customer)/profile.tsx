@@ -15,6 +15,7 @@ import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
 import { colors, palette, radius, spacing } from '@/constants/rentify-theme';
 import { formatDisplayDate } from '@/domain/dates';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { PICKUP_PREFERENCE_LABELS } from '@/types';
 import type { UserProfile } from '@/types';
 
@@ -60,7 +61,7 @@ function DetailCell({ label, value }: { label: string; value: string }) {
 }
 
 export default function CustomerProfileScreen() {
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(true);

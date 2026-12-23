@@ -7,8 +7,9 @@
 import { useEffect, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 
-import { auth, db } from '../../firebaseConfig';
+import { db } from '../../firebaseConfig';
 import { isListed } from '@/domain/catalog';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import type { Item } from '@/types';
 
 export interface ShopItemsState {
@@ -19,7 +20,7 @@ export interface ShopItemsState {
 }
 
 export function useShopItems(): ShopItemsState {
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);

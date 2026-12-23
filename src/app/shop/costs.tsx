@@ -20,7 +20,7 @@ import {
   where,
 } from 'firebase/firestore';
 
-import { auth, db } from '../../../firebaseConfig';
+import { db } from '../../../firebaseConfig';
 import { confirmAction, notify } from '@/components/ui/alert-host';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -36,6 +36,7 @@ import { colors, spacing } from '@/constants/rentify-theme';
 import { formatDisplayDate, isValidDateKey, todayKey } from '@/domain/dates';
 import { formatPeso, parseAmount } from '@/domain/money';
 import { summariseExpenses } from '@/domain/sales';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import {
   EXPENSE_CATEGORIES,
   EXPENSE_CATEGORY_LABELS,
@@ -54,7 +55,7 @@ function byNewest(left: Expense, right: Expense): number {
 }
 
 export default function ShopCostsScreen() {
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);

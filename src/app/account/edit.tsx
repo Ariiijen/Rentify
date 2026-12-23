@@ -12,7 +12,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 
-import { auth, db } from '../../../firebaseConfig';
+import { db } from '../../../firebaseConfig';
 import { notify } from '@/components/ui/alert-host';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -24,6 +24,7 @@ import { Select } from '@/components/ui/Select';
 import { TextField } from '@/components/ui/TextField';
 import { colors, radius, spacing } from '@/constants/rentify-theme';
 import { isValidDateKey } from '@/domain/dates';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { recordAudit } from '@/lib/audit';
 import { formatPhotoSize, pickCompressedPhoto } from '@/lib/photos';
 import { PICKUP_PREFERENCE_LABELS } from '@/types';
@@ -43,7 +44,7 @@ const MEASUREMENT_FIELDS: { key: keyof Measurements; label: string; placeholder:
 ];
 
 export default function EditProfileScreen() {
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');

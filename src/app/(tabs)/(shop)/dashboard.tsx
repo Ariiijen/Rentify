@@ -5,7 +5,7 @@ import type { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 
-import { auth, db } from '../../../../firebaseConfig';
+import { db } from '../../../../firebaseConfig';
 import { notify } from '@/components/ui/alert-host';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -20,13 +20,14 @@ import {
   UnavailableError,
 } from '@/domain/bookings';
 import { formatDateRange } from '@/domain/dates';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { notifyCustomer } from '@/lib/notifications';
 import { formatPeso } from '@/domain/money';
 import type { Booking } from '@/types';
 
 
 export default function ShopDashboardScreen() {
-  const user = auth.currentUser;
+  const user = useAuthUser();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [itemCount, setItemCount] = useState(0);
   const [unreadMessages, setUnreadMessages] = useState(0);

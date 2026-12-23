@@ -9,9 +9,11 @@ import { auth, db } from '../../../firebaseConfig';
 import { Button } from '@/components/ui/Button';
 import { Loading } from '@/components/ui/Loading';
 import { colors } from '@/constants/rentify-theme';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import type { UserRole } from '@/types';
 
 export default function RoleTabsLayout() {
+  const user = useAuthUser();
   const [role, setRole] = useState<UserRole | null>(null);
   const [suspended, setSuspended] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -22,7 +24,6 @@ export default function RoleTabsLayout() {
   const isShopPath = segments.includes('(shop)');
 
   useEffect(() => {
-    const user = auth.currentUser;
     if (!user) return;
 
     return onSnapshot(
@@ -44,7 +45,7 @@ export default function RoleTabsLayout() {
         setLoading(false);
       },
     );
-  }, [reloadCount]);
+  }, [user, reloadCount]);
 
   if (loading) {
     return <Loading fullScreen message="Loading your account…" />;
