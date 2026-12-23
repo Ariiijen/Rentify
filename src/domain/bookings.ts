@@ -14,9 +14,11 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   query,
   runTransaction,
   serverTimestamp,
+  updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
@@ -616,6 +618,21 @@ export async function recordReturn(input: RecordReturnInput): Promise<ReturnOutc
     updatedAt: serverTimestamp(),
   });
   await batch.commit();
+
+  // After the return is safely written, never as part of it. The count is
+  // the storefront's "3 rented" line, and a piece the shop has since deleted
+  // must not be able to fail a handover at the counter.
+  await Promise.allSettled(
+    (booking.items ?? []).map((line) =>
+      updateDoc(doc(db, 'items', line.itemId), { rentedCount: increment(1) }),
+    ),
+  ).then((results) => {
+    results.forEach((result) => {
+      if (result.status === 'rejected') {
+        console.error('Could not add to the rental count:', result.reason);
+      }
+    });
+  });
 
   return {
     daysLate: late,

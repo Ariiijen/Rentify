@@ -102,6 +102,13 @@ export interface Item {
    * admin from catalog oversight, and reversible.
    */
   archived?: boolean;
+  /**
+   * How many completed rentals this piece has had, counted up as each one is
+   * returned. Kept on the item because the storefront shows it to customers,
+   * who may not read the bookings it would otherwise be counted from: those
+   * carry other people's names, numbers and dates.
+   */
+  rentedCount?: number;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }

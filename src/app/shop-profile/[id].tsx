@@ -31,7 +31,7 @@ import { colors } from '@/constants/rentify-theme';
 import { isListed } from '@/domain/catalog';
 import { formatPesoWhole } from '@/domain/money';
 import { useAuthUser } from '@/hooks/use-auth-user';
-import type { Booking, CartItem, Item, UserRole } from '@/types';
+import type { Item, UserRole } from '@/types';
 
 type ShopProfile = {
   shopName?: string;
@@ -52,15 +52,14 @@ const sortModes: SortMode[] = ['Popular', 'Latest', 'Top Sales', 'Price'];
 const accent = colors.primaryDark;
 
 
-function getRentalCount(bookings: Booking[], itemId: string) {
-  return bookings
-    .filter((booking) => booking.status === 'returned')
-    .reduce((count, booking) => {
-      const hasItem =
-        booking.itemId === itemId ||
-        booking.items?.some((entry: CartItem) => entry.itemId === itemId) === true;
-      return count + (hasItem ? 1 : 0);
-    }, 0);
+/**
+ * Counted up on the item itself as each rental comes back, rather than
+ * tallied from the shop's bookings. A customer browsing a storefront cannot
+ * read those, and should not: they hold other customers' names, phone
+ * numbers and rental dates.
+ */
+function getRentalCount(item: Item) {
+  return item.rentedCount ?? 0;
 }
 
 function timestampMillis(item: Item) {
@@ -74,7 +73,6 @@ export default function ShopProfileScreen() {
   const [roleLoading, setRoleLoading] = useState(true);
   const [shop, setShop] = useState<ShopProfile | null>(null);
   const [items, setItems] = useState<Item[]>([]);
-  const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
@@ -145,19 +143,9 @@ export default function ShopProfileScreen() {
         setLoading(false);
       },
     );
-    const unsubscribeBookings = onSnapshot(
-      query(collection(db, 'bookings'), where('shopId', '==', id)),
-      (snapshot) => {
-        setBookings(snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() }) as Booking));
-      },
-      (error) => {
-        console.error('Could not load shop rental totals:', error);
-      },
-    );
     return () => {
       unsubscribeShop();
       unsubscribeItems();
-      unsubscribeBookings();
     };
   }, [id, role, reloadCount]);
 
@@ -177,14 +165,14 @@ export default function ShopProfileScreen() {
     return [...results].sort((left, right) => {
       if (sortMode === 'Latest') return timestampMillis(right) - timestampMillis(left);
       if (sortMode === 'Top Sales') {
-        return getRentalCount(bookings, right.id) - getRentalCount(bookings, left.id);
+        return getRentalCount(right) - getRentalCount(left);
       }
       if (sortMode === 'Price') {
         return priceAscending ? left.price - right.price : right.price - left.price;
       }
-      return getRentalCount(bookings, right.id) - getRentalCount(bookings, left.id);
+      return getRentalCount(right) - getRentalCount(left);
     });
-  }, [activeTab, bookings, items, priceAscending, search, sortMode]);
+  }, [activeTab, items, priceAscending, search, sortMode]);
 
   const onScroll = useCallback(
     (event: { nativeEvent: { contentOffset: { y: number } } }) => {
@@ -488,7 +476,7 @@ export default function ShopProfileScreen() {
                     </Text>
                     <Text style={styles.productMetricText}>·</Text>
                     <Text style={styles.productMetricText}>
-                      {getRentalCount(bookings, item.id)} rented
+                      {getRentalCount(item)} rented
                     </Text>
                   </View>
                   {reviewCount > 0 ? (
