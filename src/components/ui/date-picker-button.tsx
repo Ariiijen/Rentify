@@ -30,9 +30,9 @@ function fromLocalDate(date: Date): string {
 }
 
 /**
- * The calendar shortcut beside a date field on phones. The website gets a
- * real `<input type="date">` from the browser, so the web build resolves this
- * to a stub and never pulls the native module into the bundle.
+ * The calendar shortcut beside a date field on phones. The website resolves
+ * to the `.web` variant, which opens the browser's own calendar instead and
+ * keeps this native module out of the web bundle.
  */
 export function DatePickerButton({ label, value, onChange }: DatePickerButtonProps) {
   const [open, setOpen] = useState(false);

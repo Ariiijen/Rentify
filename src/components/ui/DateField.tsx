@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 
 import { DatePickerButton } from '@/components/ui/date-picker-button';
@@ -19,9 +19,9 @@ interface DateFieldProps {
 }
 
 /**
- * Date entry as a `YYYY-MM-DD` field. On the web this renders a native
- * `<input type="date">` picker; on phones the text stays typable and a
- * calendar button beside it opens the system date picker.
+ * Date entry as a `YYYY-MM-DD` field. The text stays typable everywhere, and
+ * the calendar button beside it opens the system picker on a phone or the
+ * browser's own calendar on the website.
  */
 export function DateField({
   label,
@@ -37,11 +37,6 @@ export function DateField({
   const touched = value.length > 0;
   const malformed = touched && !isValidDateKey(value);
   const message = error ?? (malformed ? 'Use the format YYYY-MM-DD.' : undefined);
-
-  // react-native-web forwards unknown props to the DOM node, which lets one
-  // component give the website a real date picker.
-  const webProps =
-    Platform.OS === 'web' ? ({ type: 'date' } as unknown as Record<string, unknown>) : {};
 
   return (
     <View style={[styles.container, style]}>
@@ -64,11 +59,10 @@ export function DateField({
           maxLength={10}
           style={[
             styles.input,
-            Platform.OS !== 'web' && styles.inputWithPicker,
+            styles.inputWithPicker,
             focused && styles.focused,
             message && styles.invalid,
           ]}
-          {...webProps}
         />
         <DatePickerButton label={label} value={value} onChange={onChangeText} />
       </View>
