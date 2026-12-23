@@ -15,7 +15,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
-import { colors } from '@/constants/rentify-theme';
+import { colors, radius } from '@/constants/rentify-theme';
 import {
   createBooking,
   InvalidBookingError,
@@ -34,6 +34,12 @@ export default function CartScreen() {
   const user = useAuthUser();
   const { rules: typeRules } = useTypeRules();
   const [items, setItems] = useState<CartItem[]>([]);
+  /**
+   * The pieces the customer has unticked, held as the exceptions rather than
+   * the selection. Anything added to the cart then arrives ticked, and an id
+   * left behind by a piece that has since gone does nothing.
+   */
+  const [excluded, setExcluded] = useState<string[]>([]);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [loading, setLoading] = useState(true);
@@ -66,15 +72,35 @@ export default function CartScreen() {
     return countRentalDays(startDate, endDate);
   }, [endDate, startDate]);
 
-  const shopPolicies = useShopPolicies(items[0]?.shopId);
+  const selected = useMemo(
+    () => items.filter((item) => !excluded.includes(item.itemId)),
+    [excluded, items],
+  );
+  const allSelected = items.length > 0 && selected.length === items.length;
+
+  const toggleItem = (itemId: string) => {
+    setExcluded((current) =>
+      current.includes(itemId)
+        ? current.filter((id) => id !== itemId)
+        : [...current, itemId],
+    );
+  };
+
+  const toggleAll = () => {
+    setExcluded(allSelected ? items.map((item) => item.itemId) : []);
+  };
+
+  // Falls back to the cart's first piece so the payment instructions stay put
+  // while the customer is still deciding what to tick.
+  const shopPolicies = useShopPolicies(selected[0]?.shopId ?? items[0]?.shopId);
 
   const rentalSubtotal = useMemo(
-    () => items.reduce((total, item) => total + item.price * rentalDays, 0),
-    [items, rentalDays],
+    () => selected.reduce((total, item) => total + item.price * rentalDays, 0),
+    [selected, rentalDays],
   );
   const depositTotal = useMemo(
-    () => items.reduce((total, item) => total + (item.deposit ?? 0), 0),
-    [items],
+    () => selected.reduce((total, item) => total + (item.deposit ?? 0), 0),
+    [selected],
   );
 
   const persistRentalDates = async () => {
@@ -103,26 +129,30 @@ export default function CartScreen() {
     }
   };
 
+  const writeCart = async (nextItems: CartItem[]) => {
+    if (!user) return;
+    if (nextItems.length === 0) {
+      await deleteDoc(doc(db, 'carts', user.uid));
+      return;
+    }
+    await setDoc(
+      doc(db, 'carts', user.uid),
+      {
+        userId: user.uid,
+        items: nextItems,
+        total: nextItems.reduce(
+          (total, item) => total + item.price * rentalDays + (item.deposit ?? 0),
+          0,
+        ),
+      },
+      { merge: true },
+    );
+  };
+
   const removeItem = async (itemId: string) => {
     if (!user) return;
-    const updatedItems = items.filter((item) => item.itemId !== itemId);
     try {
-      if (updatedItems.length === 0) {
-        await deleteDoc(doc(db, 'carts', user.uid));
-      } else {
-        await setDoc(
-          doc(db, 'carts', user.uid),
-          {
-            userId: user.uid,
-            items: updatedItems,
-            total: updatedItems.reduce(
-              (total, item) => total + item.price * rentalDays + (item.deposit ?? 0),
-              0,
-            ),
-          },
-          { merge: true },
-        );
-      }
+      await writeCart(items.filter((item) => item.itemId !== itemId));
     } catch (error) {
       console.error('Could not remove item from cart:', error);
       notify('Item not removed', 'Please try again.');
@@ -134,17 +164,27 @@ export default function CartScreen() {
       notify('Sign in required', 'Sign in to check out.');
       return;
     }
-    if (items.length === 0) return;
+    if (selected.length === 0) return;
 
     // A piece with no shop on it used to check out with an empty shopId,
     // which filed a request no dashboard could ever list: the shop reads its
     // queue by shopId, so the booking simply vanished. Better to stop here
     // and say so than to take a request nobody will see.
-    const shopId = items[0].shopId;
+    const shopId = selected[0].shopId;
     if (!shopId) {
       notify(
         'This piece is not linked to a shop',
         'We cannot send the request because no shop owns this listing yet. Please contact the shop so they can fix it.',
+      );
+      return;
+    }
+
+    // One booking belongs to one shop, so a tick list spanning two of them
+    // would file the second shop's pieces under the first.
+    if (selected.some((item) => item.shopId !== shopId)) {
+      notify(
+        'One shop at a time',
+        'Tick pieces from a single shop, send that request, then check out the rest.',
       );
       return;
     }
@@ -161,7 +201,7 @@ export default function CartScreen() {
         endDate,
         source: 'online',
         typeRules,
-        lines: items.map((item) => ({
+        lines: selected.map((item) => ({
           itemId: item.itemId,
           name: item.name,
           type: item.type ?? '',
@@ -172,11 +212,16 @@ export default function CartScreen() {
           setPieces: item.setPieces,
         })),
       });
-      await deleteDoc(doc(db, 'carts', user.uid));
+      // Only what was ticked has been requested; the rest stays in the cart.
+      const kept = items.filter((item) => excluded.includes(item.itemId));
+      await writeCart(kept);
+      setExcluded([]);
 
       await showAlert(
         'Booking requested',
-        'Your rental request has been sent to the shop. It stays pending until they confirm it.',
+        kept.length === 0
+          ? 'Your rental request has been sent to the shop. It stays pending until they confirm it.'
+          : `Your request for ${selected.length} piece${selected.length === 1 ? '' : 's'} has been sent to the shop. The rest is still in your cart.`,
         [{ label: 'View my bookings' }],
       );
       router.replace('/(tabs)/(customer)/bookings' as Href);
@@ -207,7 +252,27 @@ export default function CartScreen() {
           <View style={styles.header}>
             <Text style={styles.eyebrow}>YOUR PICKS</Text>
             <Text style={styles.title}>Shopping cart</Text>
-            <Text style={styles.subtitle}>Choose dates to see your rental total.</Text>
+            <Text style={styles.subtitle}>
+              Tick what you want to rent, then choose dates to see your total.
+            </Text>
+            {items.length > 0 && !loading ? (
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: allSelected }}
+                accessibilityLabel="Select every piece in the cart"
+                onPress={toggleAll}
+                style={styles.selectAll}
+              >
+                <View style={[styles.box, allSelected && styles.boxTicked]}>
+                  {allSelected ? (
+                    <Ionicons name="checkmark" size={15} color={colors.onPrimary} />
+                  ) : null}
+                </View>
+                <Text style={styles.selectAllText}>
+                  {selected.length} of {items.length} selected
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         }
         ListEmptyComponent={
@@ -231,8 +296,23 @@ export default function CartScreen() {
             />
           )
         }
-        renderItem={({ item }) => (
-          <Card style={styles.cartCard}>
+        renderItem={({ item }) => {
+          const ticked = !excluded.includes(item.itemId);
+          return (
+          <Card style={[styles.cartCard, !ticked && styles.cartCardUnticked]}>
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: ticked }}
+              accessibilityLabel={`Include ${item.name} in this checkout`}
+              onPress={() => toggleItem(item.itemId)}
+              style={styles.tick}
+            >
+              <View style={[styles.box, ticked && styles.boxTicked]}>
+                {ticked ? (
+                  <Ionicons name="checkmark" size={15} color={colors.onPrimary} />
+                ) : null}
+              </View>
+            </Pressable>
             {item.photoUrl ? (
               <Image source={{ uri: item.photoUrl }} style={styles.thumbnail} />
             ) : (
@@ -254,7 +334,8 @@ export default function CartScreen() {
               <Ionicons name="trash-outline" size={19} color={colors.danger} />
             </Pressable>
           </Card>
-        )}
+          );
+        }}
         ListFooterComponent={
           items.length === 0 || loading ? undefined : (
             <View style={styles.checkoutSection}>
@@ -293,11 +374,21 @@ export default function CartScreen() {
                 depositPolicy={shopPolicies.depositPolicy}
               />
               <Button
-                title="Checkout"
+                title={
+                  selected.length > 0 && selected.length < items.length
+                    ? `Checkout ${selected.length} of ${items.length}`
+                    : 'Checkout'
+                }
                 icon="lock-closed-outline"
                 loading={saving}
+                disabled={selected.length === 0}
                 onPress={checkout}
               />
+              {selected.length === 0 ? (
+                <Text style={styles.selectHint}>
+                  Tick at least one piece to send a rental request.
+                </Text>
+              ) : null}
             </View>
           )
         }
@@ -335,11 +426,52 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginTop: 4,
   },
+  selectAll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    minHeight: 44,
+    marginTop: 8,
+  },
+  selectAllText: {
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: '600',
+  },
   cartCard: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 12,
     marginBottom: 10,
+  },
+  /** Unticked pieces stay readable but drop out of the eye's path. */
+  cartCardUnticked: {
+    opacity: 0.55,
+  },
+  tick: {
+    width: 40,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: -6,
+  },
+  box: {
+    width: 24,
+    height: 24,
+    borderRadius: radius.sharp,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  boxTicked: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  selectHint: {
+    color: colors.muted,
+    fontSize: 12,
+    textAlign: 'center',
   },
   thumbnail: {
     width: 68,
