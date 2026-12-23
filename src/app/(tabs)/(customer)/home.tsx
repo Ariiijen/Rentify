@@ -32,11 +32,13 @@ import { CATEGORIES, CATEGORY_IMAGES, normalizeCategory } from '@/domain/categor
 import type { Category } from '@/domain/categories';
 import { isListed } from '@/domain/catalog';
 import { formatPeso } from '@/domain/money';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { useBreakpoint } from '@/hooks/use-breakpoint';
 import { useCategoryCovers } from '@/hooks/use-category-covers';
 import type { Item } from '@/types';
 
 export default function CustomerHomeScreen() {
+  const user = useAuthUser();
   const { isPhone } = useBreakpoint();
   // The shop's own artwork where it has uploaded any; the bundled photos
   // stand in for the rest.
@@ -48,6 +50,8 @@ export default function CustomerHomeScreen() {
   const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
+    // Keyed on the account so the listener closes when it changes.
+    if (!user) return;
     return onSnapshot(
       query(collection(db, 'items'), where('status', '==', 'available')),
       (snapshot) => {
@@ -64,7 +68,7 @@ export default function CustomerHomeScreen() {
         setLoadError(true);
       },
     );
-  }, [reloadCount]);
+  }, [user, reloadCount]);
 
   const counts = useMemo(() => {
     const tally = new Map<Category, number>();

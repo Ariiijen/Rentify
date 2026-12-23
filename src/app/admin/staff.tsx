@@ -26,6 +26,7 @@ import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
 import { TextField } from '@/components/ui/TextField';
 import { colors, spacing } from '@/constants/rentify-theme';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { recordAudit } from '@/lib/audit';
 import { StaffAccountError, createStaffAccount, sendStaffPasswordReset } from '@/lib/staff-accounts';
 import type { UserProfile } from '@/types';
@@ -33,6 +34,7 @@ import type { UserProfile } from '@/types';
 const MIN_PASSWORD_LENGTH = 6;
 
 export default function AdminStaffScreen() {
+  const user = useAuthUser();
   const [staff, setStaff] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -53,6 +55,8 @@ export default function AdminStaffScreen() {
   const [draft, setDraft] = useState({ fullName: '', phone: '', shopName: '' });
 
   useEffect(() => {
+    // Keyed on the account so the listener closes when it changes.
+    if (!user) return;
     return onSnapshot(
       collection(db, 'users'),
       (snapshot) => {
@@ -70,7 +74,7 @@ export default function AdminStaffScreen() {
         setLoading(false);
       },
     );
-  }, [reloadCount]);
+  }, [user, reloadCount]);
 
   const sorted = useMemo(
     () =>

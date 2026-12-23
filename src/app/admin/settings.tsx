@@ -29,6 +29,7 @@ import { CATEGORIES } from '@/domain/categories';
 import type { Category } from '@/domain/categories';
 import { formatPesoPerDay, parseAmount } from '@/domain/money';
 import { DEFAULT_TYPE_RULES, rulesForType } from '@/domain/rules';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { useTypeRules } from '@/hooks/use-type-rules';
 import { recordAudit } from '@/lib/audit';
 import type { UserProfile } from '@/types';
@@ -46,6 +47,7 @@ interface ShopDraft {
 }
 
 export default function AdminSettingsScreen() {
+  const user = useAuthUser();
   const [shops, setShops] = useState<UserProfile[]>([]);
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [shopDraft, setShopDraft] = useState<ShopDraft | null>(null);
@@ -57,6 +59,8 @@ export default function AdminSettingsScreen() {
   const [ruleEdits, setRuleEdits] = useState<Partial<Record<Category, Partial<RuleDraft>>>>({});
 
   useEffect(() => {
+    // Keyed on the account so the listener closes when it changes.
+    if (!user) return;
     return onSnapshot(
       collection(db, 'users'),
       (snapshot) => {
@@ -71,7 +75,7 @@ export default function AdminSettingsScreen() {
         setLoading(false);
       },
     );
-  }, []);
+  }, [user]);
 
   // Until an admin picks one, the shop with a storefront name is the one
   // worth editing; the pilot only has the one.

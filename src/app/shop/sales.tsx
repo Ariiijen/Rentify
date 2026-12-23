@@ -24,6 +24,7 @@ import { Select } from '@/components/ui/Select';
 import { TabLinks } from '@/components/ui/TabLinks';
 import { addDays, formatDisplayDate, isValidDateKey, startOfMonth, todayKey } from '@/domain/dates';
 import { formatPeso } from '@/domain/money';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import {
   bookingIncome,
   incomeByType,
@@ -69,6 +70,7 @@ function presetRange(range: RangeKey): { from: string; to: string } {
 }
 
 export default function ShopSalesScreen() {
+  const user = useAuthUser();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [range, setRange] = useState<RangeKey>('month');
@@ -80,6 +82,10 @@ export default function ShopSalesScreen() {
   const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
+    // Keyed on the account so the listeners close when it changes. Left
+    // running, they outlive the session and the rules refuse them, which is
+    // where "Missing or insufficient permissions" came from.
+    if (!user) return;
     const stopBookings = onSnapshot(
       collection(db, 'bookings'),
       (snapshot) => {
@@ -111,7 +117,7 @@ export default function ShopSalesScreen() {
       stopBookings();
       stopExpenses();
     };
-  }, [reloadCount]);
+  }, [user, reloadCount]);
 
   const { from, to } = useMemo(() => {
     if (range !== 'custom') return presetRange(range);

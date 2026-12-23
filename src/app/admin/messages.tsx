@@ -22,6 +22,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
 import { colors, radius, spacing } from '@/constants/rentify-theme';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import type { Conversation, Message } from '@/types';
 
 /** Enough to see how a conversation has gone without loading years of it. */
@@ -39,6 +40,7 @@ function formatSent(message: Message): string {
 }
 
 export default function AdminMessagesScreen() {
+  const user = useAuthUser();
   const [threads, setThreads] = useState<Conversation[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   // Tagged with the thread it came from, so the previous conversation can
@@ -57,6 +59,8 @@ export default function AdminMessagesScreen() {
   const threadLoading = openId !== null && thread === null;
 
   useEffect(() => {
+    // Keyed on the account so the listener closes when it changes.
+    if (!user) return;
     return onSnapshot(
       collection(db, 'conversations'),
       (snapshot) => {
@@ -77,10 +81,10 @@ export default function AdminMessagesScreen() {
         setLoading(false);
       },
     );
-  }, [reloadCount]);
+  }, [user, reloadCount]);
 
   useEffect(() => {
-    if (!openId) return;
+    if (!user || !openId) return;
     return onSnapshot(
       query(
         collection(db, 'conversations', openId, 'messages'),
@@ -99,7 +103,7 @@ export default function AdminMessagesScreen() {
         setOpened({ id: openId, messages: [], error: true });
       },
     );
-  }, [openId]);
+  }, [user, openId]);
 
   const visible = useMemo(() => {
     const needle = search.trim().toLowerCase();

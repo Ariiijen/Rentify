@@ -118,6 +118,8 @@ export default function BrowseScreen() {
   );
 
   useEffect(() => {
+    // Keyed on the account so the listener closes when it changes.
+    if (!user) return;
     return onSnapshot(
       query(collection(db, 'items'), where('status', '==', 'available')),
       (snapshot) => {
@@ -135,7 +137,7 @@ export default function BrowseScreen() {
         setLoadError(true);
       },
     );
-  }, [reloadCount]);
+  }, [user, reloadCount]);
 
   useEffect(() => {
     if (!user) return;

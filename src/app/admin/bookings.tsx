@@ -33,6 +33,7 @@ import { InvalidBookingError, UnavailableError, overrideBooking } from '@/domain
 import type { OverrideStatus } from '@/domain/bookings';
 import { formatDateRange } from '@/domain/dates';
 import { formatPeso } from '@/domain/money';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { recordAudit } from '@/lib/audit';
 import { notifyCustomer } from '@/lib/notifications';
 import { BOOKING_STATUS_LABELS } from '@/types';
@@ -67,6 +68,7 @@ function statusTone(status: BookingStatus): 'success' | 'warning' | 'danger' | '
 }
 
 export default function AdminBookingsScreen() {
+  const user = useAuthUser();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('open');
@@ -79,6 +81,8 @@ export default function AdminBookingsScreen() {
   const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
+    // Keyed on the account so the listener closes when it changes.
+    if (!user) return;
     return onSnapshot(
       collection(db, 'bookings'),
       (snapshot) => {
@@ -96,7 +100,7 @@ export default function AdminBookingsScreen() {
         setLoading(false);
       },
     );
-  }, [reloadCount]);
+  }, [user, reloadCount]);
 
   const visible = useMemo(() => {
     const needle = search.trim().toLowerCase();

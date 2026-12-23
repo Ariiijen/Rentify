@@ -20,6 +20,7 @@ import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
 import { Select } from '@/components/ui/Select';
 import { colors, radius, spacing } from '@/constants/rentify-theme';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { AUDIT_ACTION_LABELS } from '@/types';
 import type { AuditEntry } from '@/types';
 
@@ -72,6 +73,7 @@ function formatWhen(entry: AuditEntry): string {
 }
 
 export default function AdminAuditScreen() {
+  const user = useAuthUser();
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [group, setGroup] = useState<Group>('all');
   const [loading, setLoading] = useState(true);
@@ -79,6 +81,8 @@ export default function AdminAuditScreen() {
   const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
+    // Keyed on the account so the listener closes when it changes.
+    if (!user) return;
     return onSnapshot(
       query(collection(db, 'auditLogs'), orderBy('createdAt', 'desc'), limit(MAX_ENTRIES)),
       (snapshot) => {
@@ -94,7 +98,7 @@ export default function AdminAuditScreen() {
         setLoading(false);
       },
     );
-  }, [reloadCount]);
+  }, [user, reloadCount]);
 
   const visible = useMemo(() => {
     if (group === 'all') return entries;

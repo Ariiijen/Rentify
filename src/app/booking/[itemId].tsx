@@ -28,12 +28,14 @@ import {
   rulesForType,
 } from '@/domain/rules';
 import { formatDisplayDate, isValidDateKey } from '@/domain/dates';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { useShopPolicies } from '@/hooks/use-shop-policies';
 import { useTypeRules } from '@/hooks/use-type-rules';
 import type { Item } from '@/types';
 
 export default function BookingScreen() {
   const { itemId } = useLocalSearchParams<{ itemId: string }>();
+  const user = useAuthUser();
   const { rules: typeRules } = useTypeRules();
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -48,7 +50,7 @@ export default function BookingScreen() {
   const shopPolicies = useShopPolicies(item?.shopId);
 
   useEffect(() => {
-    const user = auth.currentUser;
+    // Keyed on the account so the listener closes when it changes.
     if (!user) return;
     return onSnapshot(
       doc(db, 'users', user.uid),
@@ -63,7 +65,7 @@ export default function BookingScreen() {
         setLoadError(true);
       },
     );
-  }, [reloadCount]);
+  }, [user, reloadCount]);
 
   useEffect(() => {
     if (!itemId) return;

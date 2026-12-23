@@ -29,6 +29,7 @@ import { colors, radius, spacing } from '@/constants/rentify-theme';
 import { CATEGORIES, CATEGORY_FILTERS, categoryLabel, normalizeCategory } from '@/domain/categories';
 import type { CategoryFilter } from '@/domain/categories';
 import { formatPeso } from '@/domain/money';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { recordAudit } from '@/lib/audit';
 import type { Item } from '@/types';
 
@@ -48,6 +49,7 @@ const CATEGORY_OPTIONS = CATEGORY_FILTERS.map((category) => ({
 const TYPE_OPTIONS = CATEGORIES.map((category) => ({ value: category, label: category }));
 
 export default function AdminCatalogScreen() {
+  const user = useAuthUser();
   const [items, setItems] = useState<Item[]>([]);
   const [search, setSearch] = useState('');
   const [shown, setShown] = useState<Shown>('active');
@@ -59,6 +61,8 @@ export default function AdminCatalogScreen() {
   const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
+    // Keyed on the account so the listener closes when it changes.
+    if (!user) return;
     return onSnapshot(
       collection(db, 'items'),
       (snapshot) => {
@@ -72,7 +76,7 @@ export default function AdminCatalogScreen() {
         setLoading(false);
       },
     );
-  }, [reloadCount]);
+  }, [user, reloadCount]);
 
   const visible = useMemo(() => {
     const needle = search.trim().toLowerCase();

@@ -86,6 +86,8 @@ export default function ShopDashboardScreen() {
   }, [user, reloadCount]);
 
   useEffect(() => {
+    // Keyed on the account so the listener closes when it changes.
+    if (!user) return;
     return onSnapshot(
       collection(db, 'conversations'),
       (snapshot) => {
@@ -101,7 +103,7 @@ export default function ShopDashboardScreen() {
         console.error('Could not count unread customer messages:', error);
       },
     );
-  }, []);
+  }, [user]);
 
   const pending = useMemo(
     () => bookings.filter((booking) => booking.status === 'pending'),

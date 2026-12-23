@@ -21,6 +21,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
 import { colors, radius, spacing } from '@/constants/rentify-theme';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { useBreakpoint } from '@/hooks/use-breakpoint';
 import type { Conversation } from '@/types';
 
@@ -42,6 +43,7 @@ function threadName(thread: Conversation): string {
 }
 
 export default function ShopMessagesScreen() {
+  const user = useAuthUser();
   const { isCompact } = useBreakpoint();
   const [threads, setThreads] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,6 +52,8 @@ export default function ShopMessagesScreen() {
   const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {
+    // Keyed on the account so the listener closes when it changes.
+    if (!user) return;
     // Ordered on the client: a thread whose first message is still in flight
     // has no server timestamp yet, and an ordered query would hide it.
     return onSnapshot(
@@ -76,7 +80,7 @@ export default function ShopMessagesScreen() {
         setLoading(false);
       },
     );
-  }, [reloadCount]);
+  }, [user, reloadCount]);
 
   if (loading) return <Loading fullScreen message="Loading messages…" />;
 

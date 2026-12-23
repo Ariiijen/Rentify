@@ -19,6 +19,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
 import { colors, radius, spacing } from '@/constants/rentify-theme';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import type { Booking, UserProfile } from '@/types';
 
 interface CountCardProps {
@@ -42,6 +43,7 @@ function CountCard({ icon, value, label, detail }: CountCardProps) {
 }
 
 export default function AdminOverviewScreen() {
+  const user = useAuthUser();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,6 +51,8 @@ export default function AdminOverviewScreen() {
   const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
+    // Keyed on the account so the listeners close when it changes.
+    if (!user) return;
     let settled = 0;
     const done = () => {
       settled += 1;
@@ -85,7 +89,7 @@ export default function AdminOverviewScreen() {
       stopBookings();
       stopUsers();
     };
-  }, [reloadCount]);
+  }, [user, reloadCount]);
 
   const counts = useMemo(() => {
     const customers = users.filter((profile) => profile.role === 'customer');

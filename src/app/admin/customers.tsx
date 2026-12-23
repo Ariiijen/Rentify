@@ -25,6 +25,7 @@ import { Select } from '@/components/ui/Select';
 import { TextField } from '@/components/ui/TextField';
 import { colors, radius, spacing } from '@/constants/rentify-theme';
 import { formatDisplayDate } from '@/domain/dates';
+import { useAuthUser } from '@/hooks/use-auth-user';
 import { recordAudit } from '@/lib/audit';
 import { PICKUP_PREFERENCE_LABELS } from '@/types';
 import type { Booking, UserProfile } from '@/types';
@@ -39,6 +40,7 @@ const FILTERS = [
 type Filter = (typeof FILTERS)[number]['value'];
 
 export default function AdminCustomersScreen() {
+  const user = useAuthUser();
   const [customers, setCustomers] = useState<UserProfile[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [search, setSearch] = useState('');
@@ -52,6 +54,8 @@ export default function AdminCustomersScreen() {
   const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
+    // Keyed on the account so the listeners close when it changes.
+    if (!user) return;
     const stopUsers = onSnapshot(
       collection(db, 'users'),
       (snapshot) => {
@@ -83,7 +87,7 @@ export default function AdminCustomersScreen() {
       stopUsers();
       stopBookings();
     };
-  }, [reloadCount]);
+  }, [user, reloadCount]);
 
   const bookingCounts = useMemo(() => {
     const counts = new Map<string, number>();
