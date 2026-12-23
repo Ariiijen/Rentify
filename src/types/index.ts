@@ -221,6 +221,8 @@ export interface Booking {
    * money went, even after the shop rewrites its profile.
    */
   paymentDetails?: string;
+  /** What the customer asked the shop for when they sent the request. */
+  customerNote?: string;
   /** How the deposit was taken, recorded at pickup. */
   depositMethod?: DepositMethod;
   /** What the shop kept back from the deposit, and what went home. */

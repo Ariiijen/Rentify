@@ -88,6 +88,8 @@ export interface CreateBookingInput {
   startDate: string;
   endDate: string;
   lines: BookingLineInput[];
+  /** What the customer wants the shop to know about this rental. */
+  note?: string;
   source: BookingSource;
   typeRules: TypeRulesMap;
   /** Walk-ins are taken at the counter, so they start confirmed. */
@@ -272,6 +274,7 @@ export async function createBooking(input: CreateBookingInput): Promise<string> 
       bufferDays,
       graceDays: RETURN_GRACE_DAYS,
       ...(paymentDetails ? { paymentDetails } : {}),
+      ...(input.note?.trim() ? { customerNote: input.note.trim() } : {}),
       blockedUntil: blockedUntil(input.endDate, bufferDays, RETURN_GRACE_DAYS),
       pieces,
       createdAt: serverTimestamp(),

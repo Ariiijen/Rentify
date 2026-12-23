@@ -313,6 +313,13 @@ export default function ShopBookingDetailsScreen() {
           ) : null}
         </Card>
 
+        {booking.customerNote ? (
+          <Card style={styles.card}>
+            <Text style={styles.label}>NOTE FROM THE CUSTOMER</Text>
+            <Text style={styles.value}>{booking.customerNote}</Text>
+          </Card>
+        ) : null}
+
         <Receipt booking={booking} title="Digital receipt" />
 
         {booking.conditionNotes ? (

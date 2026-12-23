@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 
 import { db } from '../../../../firebaseConfig';
+import { BackButton, SHOP_HOME } from '@/components/ui/BackButton';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -62,7 +63,13 @@ export default function ShopInventoryScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         ListHeaderComponent={
-          <View style={styles.header}>
+          <View>
+            {/* Inventory is a tab, but the dashboard also opens it, and
+                without a header there was no way back from that. */}
+            <View style={styles.back}>
+              <BackButton fallback={SHOP_HOME} hideWhenRoot />
+            </View>
+            <View style={styles.header}>
             <View>
               <Text style={styles.eyebrow}>YOUR COLLECTION</Text>
               <Text style={styles.title}>Inventory</Text>
@@ -70,6 +77,7 @@ export default function ShopInventoryScreen() {
             </View>
             <View style={styles.headerIcon}>
               <Ionicons name="shirt-outline" size={22} color={colors.primaryDark} />
+            </View>
             </View>
           </View>
         }
@@ -143,6 +151,8 @@ export default function ShopInventoryScreen() {
 const styles = StyleSheet.create({
   screen: { paddingHorizontal: 17 },
   list: { flexGrow: 1, paddingTop: 21, paddingBottom: 94 },
+  /** Pulls the arrow's padding back so it lines up with the title below. */
+  back: { marginLeft: -8, marginBottom: 2 },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
