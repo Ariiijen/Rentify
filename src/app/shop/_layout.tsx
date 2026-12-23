@@ -5,7 +5,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 
 import { db } from '../../../firebaseConfig';
 import { useAuthUser } from '@/hooks/use-auth-user';
-import { BackButton, SHOP_HOME } from '@/components/ui/BackButton';
+import { ShopHeader } from '@/components/shop-header';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Loading } from '@/components/ui/Loading';
 import { colors } from '@/constants/rentify-theme';
@@ -73,13 +73,8 @@ export default function ShopRoutesLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: colors.surface },
-        headerTintColor: colors.text,
-        headerTitleStyle: { fontWeight: '700' },
-        headerShadowVisible: false,
         contentStyle: { backgroundColor: colors.background },
-        headerBackVisible: false,
-        headerLeft: () => <BackButton fallback={SHOP_HOME} />,
+        header: ({ options }) => <ShopHeader title={options.title} />,
       }}
     >
       <Stack.Screen name="add-item" options={{ title: 'Add item' }} />

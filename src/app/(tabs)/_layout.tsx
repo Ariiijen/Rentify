@@ -20,6 +20,14 @@ export default function RoleTabsLayout() {
   const [roleError, setRoleError] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
   const segments = useSegments() as string[];
+  /**
+   * This layout stays mounted underneath anything pushed on top of it, and
+   * `useSegments` reports whatever is on top. Without this check the guards
+   * below read a pushed screen's path as "wrong section" and sent the owner
+   * home: open Add item, and a redirect to the dashboard was already queued
+   * before they had finished the form.
+   */
+  const inTabs = segments[0] === '(tabs)';
   const isCustomerPath = segments.includes('(customer)');
   const isShopPath = segments.includes('(shop)');
 
@@ -76,14 +84,14 @@ export default function RoleTabsLayout() {
     );
   }
 
-  if (role === 'customer' && !isCustomerPath) {
+  if (inTabs && role === 'customer' && !isCustomerPath) {
     return <Redirect href={'/(tabs)/(customer)/home' as Href} />;
   }
-  if (role === 'shop' && !isShopPath) {
+  if (inTabs && role === 'shop' && !isShopPath) {
     return <Redirect href={'/(tabs)/(shop)/dashboard' as Href} />;
   }
   // Admin lives outside the tab groups; it is an oversight view, not a shop.
-  if (role === 'admin') {
+  if (inTabs && role === 'admin') {
     return <Redirect href={'/admin/overview' as Href} />;
   }
   if (!role) {

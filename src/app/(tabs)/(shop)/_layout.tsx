@@ -1,5 +1,6 @@
 import { Tabs } from 'expo-router';
 
+import { ShopHeader } from '@/components/shop-header';
 import { TabBarIcon } from '@/components/ui/TabBarIcon';
 import { colors } from '@/constants/rentify-theme';
 
@@ -15,12 +16,25 @@ export const unstable_settings = {
   anchor: 'dashboard',
 };
 
+/**
+ * The files here are named `board` and `settings` rather than `bookings` and
+ * `profile`, which is what their tabs are called.
+ *
+ * A folder in parentheses is a group and does not appear in the URL, so a
+ * shop `profile.tsx` and the customer's `profile.tsx` would both answer to
+ * `/profile`. Coming back from a pushed screen, the router picked whichever
+ * it liked: the owner landed on a customer route, the role guard in the
+ * layout above bounced them, and every form ended on the dashboard. Distinct
+ * file names leave nothing to pick between.
+ */
+
 export default function ShopTabsLayout() {
   return (
     <Tabs
       backBehavior="initialRoute"
       screenOptions={{
-        headerShown: false,
+        // The same bar the pushed shop screens use, so the arrow never moves.
+        header: () => <ShopHeader />,
         tabBarActiveTintColor: colors.primaryDark,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {
@@ -55,7 +69,7 @@ export default function ShopTabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="bookings"
+        name="board"
         options={{
           title: 'Board',
           tabBarIcon: ({ color, size }) => (
@@ -64,7 +78,7 @@ export default function ShopTabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="profile"
+        name="settings"
         options={{
           title: 'Profile',
           tabBarIcon: ({ color, size }) => (

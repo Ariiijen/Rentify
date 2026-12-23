@@ -206,7 +206,7 @@ export default function ShopDashboardScreen() {
               </View>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => router.push('/(tabs)/(shop)/bookings' as Href)}
+                onPress={() => router.push('/(tabs)/(shop)/board' as Href)}
                 style={styles.seeAll}
               >
                 <Text style={styles.seeAllText}>See all</Text>
