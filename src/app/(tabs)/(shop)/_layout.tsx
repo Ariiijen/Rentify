@@ -1,6 +1,8 @@
 import { Tabs } from 'expo-router';
+import type { Href } from 'expo-router';
 
 import { ShopHeader } from '@/components/shop-header';
+import { SHOP_HOME } from '@/components/ui/BackButton';
 import { TabBarIcon } from '@/components/ui/TabBarIcon';
 import { colors } from '@/constants/rentify-theme';
 
@@ -34,7 +36,11 @@ export default function ShopTabsLayout() {
       backBehavior="initialRoute"
       screenOptions={{
         // The same bar the pushed shop screens use, so the arrow never moves.
-        header: () => <ShopHeader />,
+        header: ({ route }) => (
+          <ShopHeader
+            fallback={route.name === 'dashboard' ? ('/' as Href) : SHOP_HOME}
+          />
+        ),
         tabBarActiveTintColor: colors.primaryDark,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {

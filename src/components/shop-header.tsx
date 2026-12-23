@@ -18,16 +18,16 @@ interface ShopHeaderProps {
   /** A pushed screen's title. The tabs show the wordmark instead, because
    *  each one already writes its own heading down the page. */
   title?: string;
+  fallback?: Href;
 }
 
-export function ShopHeader({ title }: ShopHeaderProps) {
+export function ShopHeader({ title, fallback = SHOP_HOME }: ShopHeaderProps) {
   const { isCompact } = useBreakpoint();
 
   return (
     <View style={styles.bar}>
       <View style={[styles.inner, !isCompact && styles.innerWide]}>
-        {/* Hidden on the dashboard, which is where the arrow would lead. */}
-        <BackButton fallback={SHOP_HOME} hideWhenRoot />
+        <BackButton fallback={fallback} />
         {title ? (
           <Text style={styles.title} numberOfLines={1}>{title}</Text>
         ) : (
