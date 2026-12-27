@@ -7,6 +7,12 @@ const money = await import('@/domain/money');
 const rules = await import('@/domain/rules');
 const availability = await import('@/domain/availability');
 
+// Node does not load the bundled images, but category labels are pure logic.
+const originalRequire = globalThis.require;
+if (!originalRequire) globalThis.require = () => ({});
+const categories = await import('@/domain/categories');
+if (!originalRequire) delete globalThis.require;
+
 let passed = 0;
 function check(label, fn) {
   try {
@@ -57,6 +63,16 @@ check('month helpers drive the calendar grid', () => {
   // 2026-12-01 is a Tuesday, so the grid pads two cells before it.
   assert.equal(dates.weekdayIndex('2026-12-01'), 2);
   assert.equal(dates.eachDayOfMonth('2026-02-10').length, 28);
+});
+
+console.log('categories');
+check('category labels normalize aliases and trim unknown labels', () => {
+  assert.equal(categories.categoryLabel('  formal  '), 'Formal Wear');
+  assert.equal(categories.categoryLabel('  Accessories  '), 'Accessories');
+});
+check('empty category values display as uncategorised', () => {
+  assert.equal(categories.categoryLabel('   '), 'Uncategorised');
+  assert.equal(categories.categoryLabel(null), 'Uncategorised');
 });
 
 console.log('money');

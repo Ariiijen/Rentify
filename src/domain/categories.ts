@@ -78,5 +78,8 @@ export function normalizeCategory(value: unknown): Category | null {
 
 /** Label for a stored type, falling back to the raw value when unmapped. */
 export function categoryLabel(value: unknown): string {
-  return normalizeCategory(value) ?? (typeof value === 'string' && value ? value : 'Uncategorised');
+  const category = normalizeCategory(value);
+  if (category) return category;
+  if (typeof value !== 'string') return 'Uncategorised';
+  return value.trim() || 'Uncategorised';
 }
