@@ -4,7 +4,7 @@
  * Paging works the same on a phone and in a browser, so there is only one
  * gallery implementation to keep in step.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Image,
   Pressable,
@@ -14,6 +14,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { colors, radius, spacing } from '@/constants/rentify-theme';
@@ -29,6 +30,7 @@ export function PhotoCarousel({ photos, height }: PhotoCarouselProps) {
   const { width } = useWindowDimensions();
   const { isCompact } = useBreakpoint();
   const [index, setIndex] = useState(0);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   const frameWidth = isCompact ? width : Math.min(width, 640);
   const frameHeight = height ?? (isCompact ? 360 : 420);
@@ -45,6 +47,7 @@ export function PhotoCarousel({ photos, height }: PhotoCarouselProps) {
   return (
     <View>
       <ScrollView
+        ref={scrollRef}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
@@ -72,7 +75,10 @@ export function PhotoCarousel({ photos, height }: PhotoCarouselProps) {
               key={`dot-${uri.slice(0, 16)}-${position}`}
               accessibilityRole="button"
               accessibilityLabel={`Show photo ${position + 1}`}
-              onPress={() => setIndex(position)}
+              onPress={() => {
+                setIndex(position);
+                scrollRef.current?.scrollTo({ x: position * frameWidth, animated: true });
+              }}
               style={[styles.dot, position === index && styles.dotActive]}
             />
           ))}
