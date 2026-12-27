@@ -107,7 +107,7 @@ export default function CustomerHomeScreen() {
   }
 
   return (
-    <Screen>
+    <Screen contained={false} style={styles.screen}>
       <ScrollView contentContainerStyle={styles.page}>
         {/* The hero is a full-bleed colour band, so it sits outside the
             padded content column the rest of the screen uses. */}
@@ -223,6 +223,7 @@ export default function CustomerHomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  screen: { paddingHorizontal: 0 },
   page: { paddingBottom: spacing.xxxl },
   inner: { paddingHorizontal: spacing.lg },
   contentWeb: {
