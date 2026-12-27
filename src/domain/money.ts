@@ -29,6 +29,7 @@ export function formatPesoPerDay(value: number | null | undefined): string {
  * non-negative number, so callers can show a validation message.
  */
 export function parseAmount(text: string): number | null {
+  if (/[-−]/.test(text)) return null;
   const cleaned = text.replace(/[^\d.]/g, '');
   if (!cleaned) return null;
   const parsed = Number(cleaned);

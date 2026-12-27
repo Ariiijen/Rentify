@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 
 const dates = await import('@/domain/dates');
+const money = await import('@/domain/money');
 const rules = await import('@/domain/rules');
 const availability = await import('@/domain/availability');
 
@@ -56,6 +57,15 @@ check('month helpers drive the calendar grid', () => {
   // 2026-12-01 is a Tuesday, so the grid pads two cells before it.
   assert.equal(dates.weekdayIndex('2026-12-01'), 2);
   assert.equal(dates.eachDayOfMonth('2026-02-10').length, 28);
+});
+
+console.log('money');
+check('amount parser accepts formatted non-negative currency values', () => {
+  assert.equal(money.parseAmount('₱1,250.50'), 1250.5);
+});
+check('amount parser rejects negative values instead of making them positive', () => {
+  assert.equal(money.parseAmount('-250'), null);
+  assert.equal(money.parseAmount('−250'), null);
 });
 
 console.log('rules');
