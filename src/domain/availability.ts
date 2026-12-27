@@ -1,10 +1,11 @@
 /**
  * Availability maths for a single item.
  *
- * A booking occupies its rental days *and* the cleaning buffer days that
- * follow. Both are represented as `itemLocks` documents, one per calendar
- * day, so "is this item free?" is a set-membership question rather than a
- * range comparison that each screen could get subtly wrong.
+ * A booking occupies its rental days, the return grace period, and the
+ * cleaning buffer days that follow. Each is represented as an `itemLocks`
+ * document per calendar day, so "is this item free?" is a set-membership
+ * question rather than a range comparison that each screen could get subtly
+ * wrong.
  */
 import { addDays, eachDay, formatDateRange, isValidDateKey, todayKey } from '@/domain/dates';
 import { RETURN_GRACE_DAYS, blockedUntil, returnDeadline } from '@/domain/rules';

@@ -161,9 +161,9 @@ export function describeDaysLeft(
 }
 
 /**
- * A booking is at risk when it is still out and its buffer would collide with
- * the next booking's pickup. `nextPickupDate` is the earliest start date of a
- * later booking for the same item.
+ * A booking is at risk when it is still out and its return grace and cleaning
+ * buffer would collide with the next booking's pickup. `nextPickupDate` is
+ * the earliest start date of a later booking for the same item.
  */
 export function isAtRisk(
   booking: Pick<Booking, 'endDate' | 'bufferDays' | 'graceDays' | 'stage' | 'status'>,

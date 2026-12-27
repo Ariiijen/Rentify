@@ -89,12 +89,14 @@ check('rental total multiplies the inclusive day count', () => {
   // Nov 28 to Nov 29 is 2 days at 2500 = 5000.
   assert.equal(rules.rentalTotal(2500, '2026-11-28', '2026-11-29'), 5000);
 });
-check('buffer days extend the hold past the return date', () => {
-  assert.equal(rules.blockedUntil('2026-11-29', 2), '2026-12-01');
-  assert.equal(rules.blockedUntil('2026-11-29', 0), '2026-11-29');
+check('grace and buffer days extend the hold past the return date', () => {
+  assert.equal(rules.blockedUntil('2026-11-29', 2), '2026-12-08');
+  assert.equal(rules.blockedUntil('2026-11-29', 2, 0), '2026-12-01');
+  assert.equal(rules.blockedUntil('2026-11-29', 0), '2026-12-06');
 });
-check('late fee is days late x the daily rate', () => {
-  assert.equal(rules.calcLateFee('2026-12-06', '2026-12-09', 200), 600);
+check('late fee starts after grace and multiplies chargeable days by the rate', () => {
+  assert.equal(rules.calcLateFee('2026-12-06', '2026-12-13', 200), 0);
+  assert.equal(rules.calcLateFee('2026-12-06', '2026-12-16', 200), 600);
 });
 check('an early or on-time return is never a credit', () => {
   assert.equal(rules.calcLateFee('2026-12-06', '2026-12-06', 200), 0);
@@ -103,7 +105,8 @@ check('an early or on-time return is never a credit', () => {
 check('days left goes negative once overdue', () => {
   assert.equal(rules.daysLeft('2026-12-15', '2026-12-12'), 3);
   assert.equal(rules.describeDaysLeft('2026-12-12', '2026-12-12'), 'Due back today');
-  assert.equal(rules.describeDaysLeft('2026-12-10', '2026-12-12'), '2 days overdue');
+  assert.equal(rules.describeDaysLeft('2026-12-10', '2026-12-12'), 'Grace period, 5 days left');
+  assert.equal(rules.describeDaysLeft('2026-12-10', '2026-12-19'), '2 days overdue');
 });
 check('stage advances through the board and stops at ready', () => {
   assert.equal(rules.nextStage('reserved'), 'out');
@@ -120,7 +123,7 @@ check('unsaved clothing types fall back to the default rule', () => {
   );
 });
 check('at-risk fires when cleaning would run into the next pickup', () => {
-  // Returns Dec 6, 2 buffer days clears Dec 8, next pickup Dec 7 -> at risk.
+  // Seven grace days and 2 cleaning days clear Dec 15; pickup is Dec 7.
   const booking = { endDate: '2026-12-06', bufferDays: 2, status: 'pickedUp', stage: 'out' };
   assert.equal(rules.isAtRisk(booking, '2026-12-07', '2026-12-05'), true);
   assert.equal(rules.isAtRisk(booking, '2026-12-20', '2026-12-05'), false);
@@ -152,7 +155,7 @@ check('charges add late and damage fees but keep deposit separate', () => {
     deposit: 800,
     startDate: '2026-11-28',
     endDate: '2026-11-29',
-    returnedOn: '2026-12-01',
+    returnedOn: '2026-12-08',
     lateFeePerDay: 200,
     damageFee: 150,
   });
@@ -164,7 +167,7 @@ check('charges add late and damage fees but keep deposit separate', () => {
 });
 
 console.log('availability');
-check('planned locks cover rental days then buffer days', () => {
+check('planned locks cover rental days, grace days, and buffer days', () => {
   const locks = availability.planLocks('item1', {
     startDate: '2026-11-28',
     endDate: '2026-11-29',
@@ -175,8 +178,15 @@ check('planned locks cover rental days then buffer days', () => {
     [
       ['2026-11-28', 'rental'],
       ['2026-11-29', 'rental'],
-      ['2026-11-30', 'buffer'],
-      ['2026-12-01', 'buffer'],
+      ['2026-11-30', 'grace'],
+      ['2026-12-01', 'grace'],
+      ['2026-12-02', 'grace'],
+      ['2026-12-03', 'grace'],
+      ['2026-12-04', 'grace'],
+      ['2026-12-05', 'grace'],
+      ['2026-12-06', 'grace'],
+      ['2026-12-07', 'buffer'],
+      ['2026-12-08', 'buffer'],
     ],
   );
   assert.equal(locks[0].id, 'item1_2026-11-28');
@@ -186,6 +196,7 @@ check('zero buffer days plans no buffer locks', () => {
     startDate: '2026-11-28',
     endDate: '2026-11-28',
     bufferDays: 0,
+    graceDays: 0,
   });
   assert.equal(locks.length, 1);
   assert.equal(locks[0].kind, 'rental');
@@ -202,7 +213,7 @@ check('overlapping rental days are reported as a conflict', () => {
   assert.ok(conflict);
   assert.deepEqual(conflict.dates, ['2026-11-29']);
   assert.deepEqual(conflict.bookingIds, ['b1']);
-  assert.equal(conflict.bufferOnly, false);
+  assert.equal(conflict.holdOnly, false);
   assert.match(availability.describeConflict(conflict), /overlap/i);
 });
 check('a clash with only buffer days is reported as cleaning days', () => {
@@ -215,7 +226,7 @@ check('a clash with only buffer days is reported as cleaning days', () => {
     { date: '2026-11-30', bookingId: 'b1', kind: 'buffer' },
   ]);
   assert.ok(conflict);
-  assert.equal(conflict.bufferOnly, true);
+  assert.equal(conflict.holdOnly, true);
   assert.match(availability.describeConflict(conflict), /cleaning/i);
 });
 check('a free range reports no conflict', () => {
@@ -275,6 +286,7 @@ check('the calendar labels each day of a booking', () => {
     endDate: '2026-12-22',
     blockedUntil: '2026-12-23',
     bufferDays: 1,
+    graceDays: 0,
     status: 'confirmed',
   };
   assert.equal(availability.dayRole(booking, '2026-12-19'), null);
