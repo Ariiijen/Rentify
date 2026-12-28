@@ -149,7 +149,7 @@ export default function MyBookingsScreen() {
   }
 
   return (
-    <Screen style={styles.screen} contained>
+    <Screen edges={['left', 'right']} style={styles.screen} contained>
       <FlatList
         data={visible}
         keyExtractor={(booking) => booking.id}

@@ -9,6 +9,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -58,6 +59,7 @@ function useFirstName(userId: string | undefined): string {
 
 export function AppHeader() {
   const wide = useWideHeader();
+  const insets = useSafeAreaInsets();
   const user = useAuthUser();
   const firstName = useFirstName(user?.uid);
 
@@ -69,7 +71,12 @@ export function AppHeader() {
         </View>
       ) : null}
 
-      <View style={styles.bar}>
+      <View
+        style={[
+          styles.bar,
+          Platform.OS !== 'web' && { paddingTop: insets.top },
+        ]}
+      >
         <View style={[styles.inner, wide && styles.innerWide]}>
           {/* The cart, the profile and the bookings all open from the icon
               row, and the tab bar is the only way out of them otherwise. */}

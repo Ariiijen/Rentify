@@ -237,6 +237,11 @@ export default function BrowseScreen() {
   // The search box and the sort order narrow the grid just as much as the
   // chips do, so the way out has to clear them too.
   const anythingApplied = activeFilterCount > 0 || sort !== 'newest' || search.trim() !== '';
+  const browseAll = () => {
+    setSelectedCategory('All');
+    resetFilters();
+    setFiltersOpen(false);
+  };
 
   /**
    * Cells stretch to fill their row, so a half-empty last row would show
@@ -265,7 +270,7 @@ export default function BrowseScreen() {
   };
 
   return (
-    <Screen style={styles.screen}>
+    <Screen edges={['left', 'right']} style={styles.screen}>
       <FlatList
         data={gridItems}
         keyExtractor={(item, index) => item?.id ?? `blank-${index}`}
@@ -451,11 +456,38 @@ export default function BrowseScreen() {
           ) : (
             <EmptyState
               icon="search-outline"
-              title="No matches found"
+              title={
+                datesApplied
+                  ? 'No rentals are free for these dates'
+                  : search.trim()
+                    ? `No rentals named “${search.trim()}”`
+                    : 'No rentals match these filters'
+              }
               description={
                 datesApplied
-                  ? 'Nothing is free for those dates. Try a different range, size or category.'
-                  : 'Try another search or browse a different category.'
+                  ? 'Try a nearby pickup or return date, or remove the date filter to see more options.'
+                  : search.trim()
+                    ? 'Try a shorter name, another category, or remove your current filters.'
+                    : 'Remove a size, colour, price or category filter to broaden your results.'
+              }
+              primaryAction={{
+                label: datesApplied ? 'Clear dates' : 'Clear search and filters',
+                icon: 'close-circle-outline',
+                onPress: datesApplied
+                  ? () => {
+                      setStartDate('');
+                      setEndDate('');
+                    }
+                  : browseAll,
+              }}
+              secondaryAction={
+                selectedCategory !== 'All'
+                  ? {
+                      label: 'Browse all rentals',
+                      icon: 'grid-outline',
+                      onPress: browseAll,
+                    }
+                  : undefined
               }
             />
           )

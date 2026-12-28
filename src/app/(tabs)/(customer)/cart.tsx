@@ -333,7 +333,7 @@ export default function CartScreen() {
   };
 
   return (
-    <Screen style={styles.screen}>
+    <Screen edges={['left', 'right']} style={styles.screen}>
       <FlatList
         data={items}
         keyExtractor={(item) => item.itemId}

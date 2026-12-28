@@ -107,7 +107,7 @@ export default function CustomerHomeScreen() {
   }
 
   return (
-    <Screen contained={false} style={styles.screen}>
+    <Screen contained={false} edges={['left', 'right']} style={styles.screen}>
       <ScrollView contentContainerStyle={styles.page}>
         {/* The hero is a full-bleed colour band, so it sits outside the
             padded content column the rest of the screen uses. */}
@@ -125,6 +125,7 @@ export default function CustomerHomeScreen() {
             <Button
               title="Browse Rentals  →"
               variant="dark"
+              magnetic
               onPress={() => router.push('/(tabs)/(customer)/browse' as Href)}
               style={styles.heroButton}
             />

@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
 
 import { AppHeader } from '@/components/app-header';
+import { CustomerTabBar } from '@/components/ui/CustomerTabBar';
 import { TabBarIcon } from '@/components/ui/TabBarIcon';
 import { colors } from '@/constants/rentify-theme';
 
@@ -20,18 +21,13 @@ export default function CustomerTabsLayout() {
         header: () => <AppHeader />,
         tabBarActiveTintColor: colors.primaryDark,
         tabBarInactiveTintColor: colors.muted,
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.border,
-          height: 64,
-          paddingTop: 7,
-          paddingBottom: 7,
-        },
         tabBarLabelStyle: {
           fontSize: 11,
           fontWeight: '600',
         },
+        tabBarStyle: { display: 'none' },
       }}
+      tabBar={(props) => <CustomerTabBar state={props.state} />}
     >
       <Tabs.Screen
         name="home"

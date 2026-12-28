@@ -105,7 +105,7 @@ export default function CustomerWishlistScreen() {
   };
 
   return (
-    <Screen style={styles.screen}>
+    <Screen edges={['left', 'right']} style={styles.screen}>
       <FlatList
         data={items}
         keyExtractor={(item) => item.id}

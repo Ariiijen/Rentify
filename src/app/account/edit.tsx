@@ -58,6 +58,7 @@ export default function EditProfileScreen() {
   const [reloadCount, setReloadCount] = useState(0);
   const [pickingPhoto, setPickingPhoto] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
 
   // Read once rather than subscribing: a live snapshot would overwrite what
   // the customer is part-way through typing.
@@ -114,6 +115,7 @@ export default function EditProfileScreen() {
     }
 
     setSaving(true);
+    setSaved(false);
     try {
       await setDoc(
         doc(db, 'users', user.uid),
@@ -137,7 +139,8 @@ export default function EditProfileScreen() {
         summary: 'Updated their own profile details.',
       });
       notify('Profile saved', 'The shop will see these details on your next booking.');
-      router.back();
+      setSaved(true);
+      setTimeout(() => router.back(), 900);
     } catch (error) {
       console.error('Could not save the customer profile:', error);
       const code =
@@ -288,7 +291,13 @@ export default function EditProfileScreen() {
           </View>
         </Card>
 
-        <Button title="Save profile" loading={saving} onPress={() => void save()} />
+        <Button
+          title="Save profile"
+          successTitle="Profile saved"
+          success={saved}
+          loading={saving}
+          onPress={() => void save()}
+        />
       </ScrollView>
     </Screen>
   );
