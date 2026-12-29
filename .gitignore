@@ -26,8 +26,12 @@ npm-debug.*
 yarn-debug.*
 yarn-error.*
 expo-*.log
-.cursor/debug-*.log
-.cursor/devserver.log
+# Agent scratch: dev-server and build logs, screenshots, and downloaded build
+# artifacts. The APK alone is over GitHub's 100 MB per-file limit, so anything
+# landing here would block a push. Project rules stay tracked.
+.cursor/*
+!.cursor/rules/
+scripts/icon-preview.png
 *.stackdump
 
 # macOS

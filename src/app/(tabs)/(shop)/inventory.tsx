@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 
 import { db } from '../../../../firebaseConfig';
+import { notify } from '@/components/ui/alert-host';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -13,6 +14,7 @@ import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
 import { colors } from '@/constants/rentify-theme';
 import { formatPeso } from '@/domain/money';
+import { addSampleStock, SAMPLE_STOCK } from '@/domain/sample-stock';
 import { useAuthUser } from '@/hooks/use-auth-user';
 import type { Item, ItemStatus } from '@/types';
 
@@ -32,6 +34,33 @@ export default function ShopInventoryScreen() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
+  const [stocking, setStocking] = useState(false);
+
+  const stockUp = async () => {
+    if (!user) return;
+    setStocking(true);
+    try {
+      const { added, skipped } = await addSampleStock(
+        user.uid,
+        items.map((item) => item.name),
+      );
+      if (added === 0) {
+        notify('Already stocked', 'Every sample piece is in your inventory already.');
+      } else {
+        notify(
+          `${added} pieces added`,
+          skipped > 0
+            ? `${skipped} were already listed. Open each new piece to add its photos.`
+            : 'Open each piece to add its photos.',
+        );
+      }
+    } catch (error) {
+      console.error('Could not add the sample stock:', error);
+      notify('Nothing was added', 'We could not write the sample pieces. Please try again.');
+    } finally {
+      setStocking(false);
+    }
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -62,16 +91,35 @@ export default function ShopInventoryScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         ListHeaderComponent={
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.eyebrow}>YOUR COLLECTION</Text>
-              <Text style={styles.title}>Inventory</Text>
-              <Text style={styles.subtitle}>{items.length} pieces listed</Text>
+          <>
+            <View style={styles.header}>
+              <View>
+                <Text style={styles.eyebrow}>YOUR COLLECTION</Text>
+                <Text style={styles.title}>Inventory</Text>
+                <Text style={styles.subtitle}>{items.length} pieces listed</Text>
+              </View>
+              <View style={styles.headerIcon}>
+                <Ionicons name="shirt-outline" size={22} color={colors.primaryDark} />
+              </View>
             </View>
-            <View style={styles.headerIcon}>
-              <Ionicons name="shirt-outline" size={22} color={colors.primaryDark} />
-            </View>
-          </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Add ${SAMPLE_STOCK.length} sample pieces to the inventory`}
+              accessibilityState={{ disabled: stocking }}
+              disabled={stocking}
+              onPress={stockUp}
+              style={[styles.stockButton, stocking && styles.stockButtonBusy]}
+            >
+              <Ionicons name="sparkles-outline" size={16} color={colors.primaryDark} />
+              <Text style={styles.stockButtonText}>
+                {stocking ? 'Adding pieces…' : `Add ${SAMPLE_STOCK.length} sample pieces`}
+              </Text>
+            </Pressable>
+            <Text style={styles.stockHint}>
+              Gowns, formal wear, costumes and barong, priced and sized but without photos. Open
+              each one to add your own. Pieces you already have are skipped.
+            </Text>
+          </>
         }
         ListEmptyComponent={
           loading ? (
@@ -160,6 +208,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  stockButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 11,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.primaryDark,
+    backgroundColor: colors.surface,
+  },
+  stockButtonBusy: { opacity: 0.6 },
+  stockButtonText: { color: colors.primaryDark, fontSize: 13, fontWeight: '700' },
+  stockHint: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 7, marginBottom: 16 },
   itemCard: {
     flexDirection: 'row',
     alignItems: 'center',
