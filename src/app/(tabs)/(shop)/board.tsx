@@ -182,7 +182,7 @@ export default function ShopStatusBoardScreen() {
 
   if (loading) {
     return (
-      <Screen style={styles.screen}>
+      <Screen edges={['left', 'right']} style={styles.screen}>
         <Loading fullScreen message="Loading the status board…" />
       </Screen>
     );
@@ -190,7 +190,7 @@ export default function ShopStatusBoardScreen() {
 
   if (loadError) {
     return (
-      <Screen style={styles.screen}>
+      <Screen edges={['left', 'right']} style={styles.screen}>
         <ErrorState
           fullScreen
           title="Board unavailable"
@@ -245,7 +245,7 @@ export default function ShopStatusBoardScreen() {
   // that keeps a card readable.
   if (isDesktop) {
     return (
-      <Screen style={styles.screen}>
+      <Screen edges={['left', 'right']} style={styles.screen}>
         <ScrollView contentContainerStyle={styles.page}>
           {header}
           <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.columns}>
@@ -280,7 +280,7 @@ export default function ShopStatusBoardScreen() {
   const visible = byColumn.get(column) ?? [];
 
   return (
-    <Screen style={styles.screen}>
+    <Screen edges={['left', 'right']} style={styles.screen}>
       <ScrollView contentContainerStyle={styles.page}>
         {header}
         <ScrollView

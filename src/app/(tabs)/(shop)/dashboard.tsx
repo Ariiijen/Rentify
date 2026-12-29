@@ -161,7 +161,7 @@ export default function ShopDashboardScreen() {
   };
 
   return (
-    <Screen style={styles.screen}>
+    <Screen edges={['left', 'right']} style={styles.screen}>
       <FlatList
         data={pending.slice(0, 5)}
         keyExtractor={(booking) => booking.id}

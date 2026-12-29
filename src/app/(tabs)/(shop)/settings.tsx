@@ -215,7 +215,7 @@ export default function ShopProfileScreen() {
   };
 
   return (
-    <Screen style={styles.screen}>
+    <Screen edges={['left', 'right']} style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View>
           <Text style={styles.eyebrow}>SHOP SETTINGS</Text>

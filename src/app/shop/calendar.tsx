@@ -172,7 +172,7 @@ export default function ShopCalendarScreen() {
   const pickedItem = picked ? items.find((item) => item.id === picked.itemId) : null;
 
   return (
-    <Screen contained>
+    <Screen contained edges={['left', 'right']}>
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
         <View style={styles.monthBar}>
           <Pressable

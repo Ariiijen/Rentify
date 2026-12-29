@@ -1,5 +1,6 @@
 import { Tabs } from 'expo-router';
 import type { Href } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ShopHeader } from '@/components/shop-header';
 import { SHOP_HOME } from '@/components/ui/BackButton';
@@ -31,6 +32,8 @@ export const unstable_settings = {
  */
 
 export default function ShopTabsLayout() {
+  const insets = useSafeAreaInsets();
+
   return (
     <Tabs
       backBehavior="initialRoute"
@@ -46,9 +49,9 @@ export default function ShopTabsLayout() {
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
-          height: 64,
+          height: 64 + insets.bottom,
           paddingTop: 7,
-          paddingBottom: 7,
+          paddingBottom: insets.bottom + 7,
         },
         tabBarLabelStyle: {
           fontSize: 11,

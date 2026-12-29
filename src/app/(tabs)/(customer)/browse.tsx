@@ -1,7 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { FlatList, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from "@expo/vector-icons";
+import { router, useLocalSearchParams } from "expo-router";
 import {
   arrayRemove,
   arrayUnion,
@@ -11,27 +9,42 @@ import {
   query,
   updateDoc,
   where,
-} from 'firebase/firestore';
+} from "firebase/firestore";
+import { useEffect, useMemo, useState } from "react";
+import {
+  FlatList,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
-import { db } from '../../../../firebaseConfig';
-import { notify } from '@/components/ui/alert-host';
-import { DateField } from '@/components/ui/DateField';
-import { EmptyState } from '@/components/ui/EmptyState';
-import { ErrorState } from '@/components/ui/ErrorState';
-import { Loading } from '@/components/ui/Loading';
-import { Screen } from '@/components/ui/Screen';
-import { Select } from '@/components/ui/Select';
-import { TabLinks } from '@/components/ui/TabLinks';
-import { colors, panelShadow, radius, spacing } from '@/constants/rentify-theme';
-import { isListed } from '@/domain/catalog';
-import { CATEGORY_FILTERS, normalizeCategory } from '@/domain/categories';
-import { formatDisplayDate } from '@/domain/dates';
-import { formatPeso } from '@/domain/money';
-import { useAuthUser } from '@/hooks/use-auth-user';
-import { useAvailability } from '@/hooks/use-availability';
-import { useBreakpoint } from '@/hooks/use-breakpoint';
-import { useTypeRules } from '@/hooks/use-type-rules';
-import type { Item } from '@/types';
+import { notify } from "@/components/ui/alert-host";
+import { DateField } from "@/components/ui/DateField";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { Loading } from "@/components/ui/Loading";
+import { Screen } from "@/components/ui/Screen";
+import { Select } from "@/components/ui/Select";
+import { TabLinks } from "@/components/ui/TabLinks";
+import {
+  colors,
+  panelShadow,
+  radius,
+  spacing,
+} from "@/constants/rentify-theme";
+import { isListed } from "@/domain/catalog";
+import { CATEGORY_FILTERS, normalizeCategory } from "@/domain/categories";
+import { formatDisplayDate } from "@/domain/dates";
+import { formatPeso } from "@/domain/money";
+import { useAuthUser } from "@/hooks/use-auth-user";
+import { useAvailability } from "@/hooks/use-availability";
+import { useBreakpoint } from "@/hooks/use-breakpoint";
+import { useTypeRules } from "@/hooks/use-type-rules";
+import type { Item } from "@/types";
+import { db } from "../../../../firebaseConfig";
 
 const categoryTabs = CATEGORY_FILTERS.map((category) => ({
   value: category,
@@ -39,28 +52,22 @@ const categoryTabs = CATEGORY_FILTERS.map((category) => ({
 }));
 
 const SORT_OPTIONS = [
-  { value: 'newest', label: 'Newest' },
-  { value: 'priceLow', label: 'Price: low to high' },
-  { value: 'priceHigh', label: 'Price: high to low' },
-  { value: 'name', label: 'Name A–Z' },
+  { value: "newest", label: "Newest" },
+  { value: "priceLow", label: "Price: low to high" },
+  { value: "priceHigh", label: "Price: high to low" },
+  { value: "name", label: "Name A–Z" },
 ] as const;
 
-type SortKey = (typeof SORT_OPTIONS)[number]['value'];
+type SortKey = (typeof SORT_OPTIONS)[number]["value"];
 
-/**
- * Items added before `createdAt` existed sort as oldest rather than newest, so
- * a document with no timestamp cannot jump the queue ahead of a real arrival.
- */
 function addedAt(item: Item): number {
   return item.createdAt?.toMillis?.() ?? 0;
 }
 
-/** Parses a price box, treating anything non-numeric as "no limit". */
 function priceBound(value: string): number | null {
-  const parsed = Number(value.replace(/[^0-9.]/g, ''));
+  const parsed = Number(value.replace(/[^0-9.]/g, ""));
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
-
 
 export default function BrowseScreen() {
   const { category } = useLocalSearchParams<{ category?: string }>();
@@ -68,40 +75,33 @@ export default function BrowseScreen() {
   const columns = isPhone ? 2 : 4;
   const user = useAuthUser();
   const [items, setItems] = useState<Item[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState(category ?? 'All');
-  const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<SortKey>('newest');
-  const [selectedSize, setSelectedSize] = useState('All');
-  const [selectedColor, setSelectedColor] = useState('All');
-  const [minPrice, setMinPrice] = useState('');
-  const [maxPrice, setMaxPrice] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState(category ?? "All");
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<SortKey>("newest");
+  const [selectedSize, setSelectedSize] = useState("All");
+  const [selectedColor, setSelectedColor] = useState("All");
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [favorites, setFavorites] = useState<Set<string>>(() => new Set());
-  // Size and dates live behind a toggle: the design keeps one quiet filter
-  // line above the grid, and a phone has no room for the full panel.
+
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
 
-  /** Everything except the category, which the tabs and the route own. */
   const resetFilters = () => {
-    setSearch('');
-    setSort('newest');
-    setSelectedSize('All');
-    setSelectedColor('All');
-    setMinPrice('');
-    setMaxPrice('');
-    setStartDate('');
-    setEndDate('');
+    setSearch("");
+    setSort("newest");
+    setSelectedSize("All");
+    setSelectedColor("All");
+    setMinPrice("");
+    setMaxPrice("");
+    setStartDate("");
+    setEndDate("");
   };
 
-  // Home opens this tab with a category attached, and the tab is never
-  // unmounted once visited, so without this the search text and filters from
-  // the last visit would still be narrowing the category just picked. Only a
-  // named category counts as an arrival: returning to the tab on its own
-  // leaves the params empty and must not wipe what the customer set up.
   const [arrivedWith, setArrivedWith] = useState(category);
   if (category && category !== arrivedWith) {
     setArrivedWith(category);
@@ -111,17 +111,17 @@ export default function BrowseScreen() {
   }
 
   const { rules: typeRules } = useTypeRules();
-  const { isFree, loading: checkingDates, error: dateError } = useAvailability(
-    startDate,
-    endDate,
-    typeRules,
-  );
+  const {
+    isFree,
+    loading: checkingDates,
+    error: dateError,
+  } = useAvailability(startDate, endDate, typeRules);
 
   useEffect(() => {
     // Keyed on the account so the listener closes when it changes.
     if (!user) return;
     return onSnapshot(
-      query(collection(db, 'items'), where('status', '==', 'available')),
+      query(collection(db, "items"), where("status", "==", "available")),
       (snapshot) => {
         const rows = snapshot.docs.map((document) => ({
           id: document.id,
@@ -132,7 +132,7 @@ export default function BrowseScreen() {
         setLoadError(false);
       },
       (error) => {
-        console.error('Could not load available items:', error);
+        console.error("Could not load available items:", error);
         setLoading(false);
         setLoadError(true);
       },
@@ -142,20 +142,23 @@ export default function BrowseScreen() {
   useEffect(() => {
     if (!user) return;
     return onSnapshot(
-      doc(db, 'users', user.uid),
+      doc(db, "users", user.uid),
       (snapshot) => {
         const saved = snapshot.data()?.wishlist;
-        setFavorites(new Set(Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []));
+        setFavorites(
+          new Set(
+            Array.isArray(saved)
+              ? saved.filter((id): id is string => typeof id === "string")
+              : [],
+          ),
+        );
       },
       (error) => {
-        // Only the heart icons depend on this, so a failure here should not
-        // interrupt browsing with a dialog.
-        console.error('Could not load customer wishlist:', error);
+        console.error("Could not load customer wishlist:", error);
       },
     );
   }, [user]);
 
-  /** Every size the shop actually stocks, so the chips match the rack. */
   const sizeOptions = useMemo(() => {
     const sizes = new Set<string>();
     items.forEach((item) => {
@@ -164,13 +167,9 @@ export default function BrowseScreen() {
         if (trimmed) sizes.add(trimmed.toUpperCase());
       });
     });
-    return ['All', ...Array.from(sizes).sort()];
+    return ["All", ...Array.from(sizes).sort()];
   }, [items]);
 
-  /**
-   * Colours are free text on the item form, so they are grouped by their
-   * lowercased spelling and shown with the first capitalisation seen.
-   */
   const colorOptions = useMemo(() => {
     const colorsSeen = new Map<string, string>();
     items.forEach((item) => {
@@ -179,7 +178,10 @@ export default function BrowseScreen() {
         colorsSeen.set(trimmed.toLowerCase(), trimmed);
       }
     });
-    return ['All', ...Array.from(colorsSeen.values()).sort((a, b) => a.localeCompare(b))];
+    return [
+      "All",
+      ...Array.from(colorsSeen.values()).sort((a, b) => a.localeCompare(b)),
+    ];
   }, [items]);
 
   const filteredItems = useMemo(() => {
@@ -187,66 +189,74 @@ export default function BrowseScreen() {
     const floor = priceBound(minPrice);
     const ceiling = priceBound(maxPrice);
     const matches = items.filter((item) => {
-      // Compared through normalizeCategory so items still stored under a
-      // legacy type (Filipiniana, Traditional) match the canonical category.
       const matchesCategory =
-        selectedCategory === 'All' || normalizeCategory(item.type) === selectedCategory;
-      const itemSizes = (item.sizes ?? (item.size ? [item.size] : [])).map((size) =>
-        size.trim().toUpperCase(),
+        selectedCategory === "All" ||
+        normalizeCategory(item.type) === selectedCategory;
+      const itemSizes = (item.sizes ?? (item.size ? [item.size] : [])).map(
+        (size) => size.trim().toUpperCase(),
       );
-      // The name and nothing else. Searching the category, colour and size
-      // too meant "gown" returned every gown in the shop rather than the
-      // pieces actually called that, and each of those has its own control
-      // in the row above.
+
       const matchesSearch =
-        !normalizedSearch || (item.name ?? '').toLowerCase().includes(normalizedSearch);
-      const matchesSize = selectedSize === 'All' || itemSizes.includes(selectedSize);
+        !normalizedSearch ||
+        (item.name ?? "").toLowerCase().includes(normalizedSearch);
+      const matchesSize =
+        selectedSize === "All" || itemSizes.includes(selectedSize);
       const matchesColor =
-        selectedColor === 'All' ||
-        (item.color ?? '').trim().toLowerCase() === selectedColor.toLowerCase();
+        selectedColor === "All" ||
+        (item.color ?? "").trim().toLowerCase() === selectedColor.toLowerCase();
       const price = item.price ?? 0;
-      const matchesPrice = (floor === null || price >= floor) && (ceiling === null || price <= ceiling);
-      // Only applied once both dates are valid; isFree is null until then.
+      const matchesPrice =
+        (floor === null || price >= floor) &&
+        (ceiling === null || price <= ceiling);
       const matchesDates = !isFree || isFree(item.id, item.type);
       return (
-        matchesCategory && matchesSearch && matchesSize && matchesColor && matchesPrice && matchesDates
+        matchesCategory &&
+        matchesSearch &&
+        matchesSize &&
+        matchesColor &&
+        matchesPrice &&
+        matchesDates
       );
     });
 
-    // Sorted on a copy: `items` is the live snapshot and must keep its order.
     return [...matches].sort((left, right) => {
       switch (sort) {
-        case 'priceLow':
+        case "priceLow":
           return (left.price ?? 0) - (right.price ?? 0);
-        case 'priceHigh':
+        case "priceHigh":
           return (right.price ?? 0) - (left.price ?? 0);
-        case 'name':
-          return (left.name ?? '').localeCompare(right.name ?? '');
+        case "name":
+          return (left.name ?? "").localeCompare(right.name ?? "");
         default:
           return addedAt(right) - addedAt(left);
       }
     });
-  }, [items, search, sort, selectedCategory, selectedSize, selectedColor, minPrice, maxPrice, isFree]);
+  }, [
+    items,
+    search,
+    sort,
+    selectedCategory,
+    selectedSize,
+    selectedColor,
+    minPrice,
+    maxPrice,
+    isFree,
+  ]);
 
   const datesApplied = isFree !== null;
   const activeFilterCount =
-    (selectedSize === 'All' ? 0 : 1) +
-    (selectedColor === 'All' ? 0 : 1) +
+    (selectedSize === "All" ? 0 : 1) +
+    (selectedColor === "All" ? 0 : 1) +
     (priceBound(minPrice) === null && priceBound(maxPrice) === null ? 0 : 1) +
     (datesApplied ? 1 : 0);
-  // The search box and the sort order narrow the grid just as much as the
-  // chips do, so the way out has to clear them too.
-  const anythingApplied = activeFilterCount > 0 || sort !== 'newest' || search.trim() !== '';
+  const anythingApplied =
+    activeFilterCount > 0 || sort !== "newest" || search.trim() !== "";
   const browseAll = () => {
-    setSelectedCategory('All');
+    setSelectedCategory("All");
     resetFilters();
     setFiltersOpen(false);
   };
 
-  /**
-   * Cells stretch to fill their row, so a half-empty last row would show
-   * double-width cards. Padding it with blanks keeps every card the same size.
-   */
   const gridItems = useMemo(() => {
     const remainder = filteredItems.length % columns;
     if (filteredItems.length === 0 || remainder === 0) return filteredItems;
@@ -255,27 +265,25 @@ export default function BrowseScreen() {
 
   const toggleFavorite = async (id: string) => {
     if (!user) {
-      notify('Sign in required', 'Sign in to save rentals to your wishlist.');
+      notify("Sign in required", "Sign in to save rentals to your wishlist.");
       return;
     }
     try {
-      const profileRef = doc(db, 'users', user.uid);
+      const profileRef = doc(db, "users", user.uid);
       await updateDoc(profileRef, {
         wishlist: favorites.has(id) ? arrayRemove(id) : arrayUnion(id),
       });
     } catch (error) {
-      console.error('Could not update customer wishlist:', error);
-      notify('Wishlist not updated', 'Please try saving this rental again.');
+      console.error("Could not update customer wishlist:", error);
+      notify("Wishlist not updated", "Please try saving this rental again.");
     }
   };
 
   return (
-    <Screen edges={['left', 'right']} style={styles.screen}>
+    <Screen edges={["left", "right"]} style={styles.screen}>
       <FlatList
         data={gridItems}
         keyExtractor={(item, index) => item?.id ?? `blank-${index}`}
-        // FlatList cannot change its column count in place, so the key forces
-        // a fresh list when the window crosses a breakpoint.
         key={`columns-${columns}`}
         numColumns={columns}
         columnWrapperStyle={styles.gridRow}
@@ -292,7 +300,9 @@ export default function BrowseScreen() {
             <View style={styles.filterRow}>
               <Text style={styles.filterLabel}>FILTERS AND SORT</Text>
               <Text style={styles.filterCount}>
-                {checkingDates ? 'Checking dates…' : `${filteredItems.length} products`}
+                {checkingDates
+                  ? "Checking dates…"
+                  : `${filteredItems.length} products`}
               </Text>
               <TextInput
                 value={search}
@@ -312,16 +322,18 @@ export default function BrowseScreen() {
               style={styles.filterToggle}
             >
               <Ionicons
-                name={filtersOpen ? 'chevron-up' : 'options-outline'}
+                name={filtersOpen ? "chevron-up" : "options-outline"}
                 size={15}
                 color={colors.text}
               />
               <Text style={styles.filterToggleText}>
-                {filtersOpen ? 'Hide filters' : 'Sort and filter'}
+                {filtersOpen ? "Hide filters" : "Sort and filter"}
               </Text>
               {activeFilterCount > 0 ? (
                 <View style={styles.filterCountPip}>
-                  <Text style={styles.filterCountPipText}>{activeFilterCount}</Text>
+                  <Text style={styles.filterCountPipText}>
+                    {activeFilterCount}
+                  </Text>
                 </View>
               ) : null}
             </Pressable>
@@ -401,14 +413,14 @@ export default function BrowseScreen() {
                 {datesApplied ? (
                   <View style={styles.dateFilterFoot}>
                     <Text style={styles.dateFilterNote}>
-                      Showing pieces free from {formatDisplayDate(startDate)} to{' '}
+                      Showing pieces free from {formatDisplayDate(startDate)} to{" "}
                       {formatDisplayDate(endDate)}, cleaning days included.
                     </Text>
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => {
-                        setStartDate('');
-                        setEndDate('');
+                        setStartDate("");
+                        setEndDate("");
                       }}
                       style={styles.clearDates}
                     >
@@ -422,7 +434,8 @@ export default function BrowseScreen() {
                 )}
                 {dateError ? (
                   <Text style={styles.dateFilterError}>
-                    We could not check those dates. Availability is confirmed again when you book.
+                    We could not check those dates. Availability is confirmed
+                    again when you book.
                   </Text>
                 ) : null}
 
@@ -432,8 +445,14 @@ export default function BrowseScreen() {
                     onPress={resetFilters}
                     style={styles.clearAll}
                   >
-                    <Ionicons name="close-circle-outline" size={15} color={colors.text} />
-                    <Text style={styles.clearAllText}>Clear search and filters</Text>
+                    <Ionicons
+                      name="close-circle-outline"
+                      size={15}
+                      color={colors.text}
+                    />
+                    <Text style={styles.clearAllText}>
+                      Clear search and filters
+                    </Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -458,33 +477,35 @@ export default function BrowseScreen() {
               icon="search-outline"
               title={
                 datesApplied
-                  ? 'No rentals are free for these dates'
+                  ? "No rentals are free for these dates"
                   : search.trim()
                     ? `No rentals named “${search.trim()}”`
-                    : 'No rentals match these filters'
+                    : "No rentals match these filters"
               }
               description={
                 datesApplied
-                  ? 'Try a nearby pickup or return date, or remove the date filter to see more options.'
+                  ? "Try a nearby pickup or return date, or remove the date filter to see more options."
                   : search.trim()
-                    ? 'Try a shorter name, another category, or remove your current filters.'
-                    : 'Remove a size, colour, price or category filter to broaden your results.'
+                    ? "Try a shorter name, another category, or remove your current filters."
+                    : "Remove a size, colour, price or category filter to broaden your results."
               }
               primaryAction={{
-                label: datesApplied ? 'Clear dates' : 'Clear search and filters',
-                icon: 'close-circle-outline',
+                label: datesApplied
+                  ? "Clear dates"
+                  : "Clear search and filters",
+                icon: "close-circle-outline",
                 onPress: datesApplied
                   ? () => {
-                      setStartDate('');
-                      setEndDate('');
+                      setStartDate("");
+                      setEndDate("");
                     }
                   : browseAll,
               }}
               secondaryAction={
-                selectedCategory !== 'All'
+                selectedCategory !== "All"
                   ? {
-                      label: 'Browse all rentals',
-                      icon: 'grid-outline',
+                      label: "Browse all rentals",
+                      icon: "grid-outline",
                       onPress: browseAll,
                     }
                   : undefined
@@ -502,32 +523,49 @@ export default function BrowseScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`View ${item.name}`}
-                onPress={() => router.push({ pathname: '/item/[id]', params: { id: item.id } })}
+                onPress={() =>
+                  router.push({
+                    pathname: "/item/[id]",
+                    params: { id: item.id },
+                  })
+                }
               >
                 <View style={styles.photoWrap}>
                   {item.photoUrl ? (
-                    <Image source={{ uri: item.photoUrl }} style={styles.photo} resizeMode="cover" />
+                    <Image
+                      source={{ uri: item.photoUrl }}
+                      style={styles.photo}
+                      resizeMode="cover"
+                    />
                   ) : (
                     <View style={styles.photoFallback}>
-                      <Ionicons name="shirt-outline" size={36} color={colors.primaryDark} />
+                      <Ionicons
+                        name="shirt-outline"
+                        size={36}
+                        color={colors.primaryDark}
+                      />
                     </View>
                   )}
                 </View>
-                <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
+                <Text style={styles.itemName} numberOfLines={1}>
+                  {item.name}
+                </Text>
                 <Text style={styles.price}>
                   <Text style={styles.rate}>{formatPeso(item.price)}</Text>
-                  {' + '}
+                  {" + "}
                   {formatPeso(item.deposit)} deposit
                 </Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={favorite ? 'Remove favorite' : 'Add to favorites'}
+                accessibilityLabel={
+                  favorite ? "Remove favorite" : "Add to favorites"
+                }
                 onPress={() => void toggleFavorite(item.id)}
                 style={styles.favorite}
               >
                 <Ionicons
-                  name={favorite ? 'heart' : 'heart-outline'}
+                  name={favorite ? "heart" : "heart-outline"}
                   size={17}
                   color={favorite ? colors.primaryDark : colors.text}
                 />
@@ -551,10 +589,10 @@ const styles = StyleSheet.create({
   },
   categoryTabs: { marginBottom: spacing.lg },
   filterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexWrap: 'wrap',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    flexWrap: "wrap",
     gap: spacing.md,
   },
   filterLabel: { color: colors.text, fontSize: 12, letterSpacing: 0.4 },
@@ -571,23 +609,27 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   filterToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'center',
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "center",
     gap: 6,
     minHeight: 38,
     marginTop: spacing.xs,
   },
-  filterToggleText: { color: colors.text, fontSize: 12, fontWeight: '600' },
+  filterToggleText: { color: colors.text, fontSize: 12, fontWeight: "600" },
   filterCountPip: {
     minWidth: 17,
     height: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     borderRadius: radius.pill,
     backgroundColor: colors.primary,
   },
-  filterCountPipText: { color: colors.onPrimary, fontSize: 10, fontWeight: '700' },
+  filterCountPipText: {
+    color: colors.onPrimary,
+    fontSize: 10,
+    fontWeight: "700",
+  },
   filterPanel: {
     gap: spacing.md,
     paddingVertical: spacing.md,
@@ -596,8 +638,8 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   priceRange: { gap: spacing.sm - 1 },
-  filterFieldLabel: { color: colors.muted, fontSize: 13, fontWeight: '500' },
-  priceFields: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  filterFieldLabel: { color: colors.muted, fontSize: 13, fontWeight: "500" },
+  priceFields: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   priceInput: {
     flex: 1,
     minHeight: 38,
@@ -610,17 +652,25 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   priceDash: { color: colors.muted, fontSize: 13 },
-  dateFields: { flexDirection: 'row', gap: spacing.sm },
+  dateFields: { flexDirection: "row", gap: spacing.sm },
   dateField: { flex: 1 },
   dateFilterFoot: { gap: spacing.xs },
   dateFilterNote: { color: colors.muted, fontSize: 11, lineHeight: 16 },
   dateFilterError: { color: colors.danger, fontSize: 11, lineHeight: 16 },
-  clearDates: { minHeight: 36, justifyContent: 'center', alignSelf: 'flex-start' },
-  clearDatesText: { color: colors.primaryDark, fontSize: 12, fontWeight: '700' },
+  clearDates: {
+    minHeight: 36,
+    justifyContent: "center",
+    alignSelf: "flex-start",
+  },
+  clearDatesText: {
+    color: colors.primaryDark,
+    fontSize: 12,
+    fontWeight: "700",
+  },
   clearAll: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
     gap: 6,
     minHeight: 40,
     paddingHorizontal: spacing.md,
@@ -628,7 +678,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  clearAllText: { color: colors.text, fontSize: 12, fontWeight: '700' },
+  clearAllText: { color: colors.text, fontSize: 12, fontWeight: "700" },
   gridRow: {
     gap: spacing.lg,
   },
@@ -638,31 +688,31 @@ const styles = StyleSheet.create({
   },
   photoWrap: {
     aspectRatio: 3 / 4,
-    overflow: 'hidden',
+    overflow: "hidden",
     backgroundColor: colors.surface,
     marginBottom: spacing.sm,
     ...panelShadow,
   },
   photo: {
-    width: '100%',
-    height: '100%',
+    width: "100%",
+    height: "100%",
   },
   photoFallback: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: colors.peach,
   },
   favorite: {
-    position: 'absolute',
+    position: "absolute",
     right: 6,
     top: 6,
     width: 32,
     height: 32,
     borderRadius: radius.pill,
-    backgroundColor: 'rgba(255, 255, 255, 0.9)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: "rgba(255, 255, 255, 0.9)",
+    alignItems: "center",
+    justifyContent: "center",
   },
   itemName: {
     color: colors.text,
@@ -674,5 +724,5 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   // See the home screen: `booked` pink is a fill, not a legible text colour.
-  rate: { color: colors.primaryDark, fontWeight: '600' },
+  rate: { color: colors.primaryDark, fontWeight: "600" },
 });

@@ -6,9 +6,10 @@
  * depending on where you were. One component for both navigators means one
  * arrow, in one place, on every screen the owner can reach.
  */
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BackButton, SHOP_HOME } from '@/components/ui/BackButton';
 import { colors, maxContentWidth, spacing } from '@/constants/rentify-theme';
@@ -23,9 +24,15 @@ interface ShopHeaderProps {
 
 export function ShopHeader({ title, fallback = SHOP_HOME }: ShopHeaderProps) {
   const { isCompact } = useBreakpoint();
+  const insets = useSafeAreaInsets();
 
   return (
-    <View style={styles.bar}>
+    <View
+      style={[
+        styles.bar,
+        Platform.OS !== 'web' && { paddingTop: insets.top },
+      ]}
+    >
       <View style={[styles.inner, !isCompact && styles.innerWide]}>
         <BackButton fallback={fallback} />
         {title ? (
