@@ -133,7 +133,7 @@ Add actual application screenshots in this section.
 | Customer | lapura.princessmary23@gmail.com |
 | Shop Owner | lampadio.zoe18@gmail.com |
 
-**Password:** Both demo accounts use the same password. Share it separately with authorized testers instead of publishing it in a public repository.
+**Password:** 2024305167
 
 ## Functionality Log
 
@@ -169,10 +169,10 @@ The following functionalities have been tested in the Rentify application.
 
 ## Team Members
 
-1. Allyza Jean Espragerra
+1. Allyza Jane Espragerra
 2. Zoe Lampadio
 3. Princess Mary Lapura
-4. Uioea Kate Relosa
+4. Uoiea Kate Relosa
 5. Sieghfred Padrigao
 
 ## Repository
