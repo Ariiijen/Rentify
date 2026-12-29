@@ -1,10 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { Href } from 'expo-router';
 import { router, useLocalSearchParams } from 'expo-router';
-import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  limit,
+  onSnapshot,
+  query,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
 
 import { db } from '../../../../firebaseConfig';
-import { notify } from '@/components/ui/alert-host';
+import { confirmAction, notify } from '@/components/ui/alert-host';
 import { PhotoGalleryField } from '@/components/photo-gallery-field';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -45,12 +56,18 @@ export default function EditShopItemScreen() {
   const [notOwned, setNotOwned] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
+  const [removing, setRemoving] = useState(false);
+  /** What Firestore actually holds, which the status buttons above do not show. */
+  const [liveStatus, setLiveStatus] = useState<ItemStatus>('available');
+  /** The delete below makes the document vanish; that is not "not your item". */
+  const removed = useRef(false);
 
   useEffect(() => {
     if (!id || !user) return;
     return onSnapshot(
       doc(db, 'items', id),
       (snapshot) => {
+        if (removed.current) return;
         const item = snapshot.data();
         if (!snapshot.exists() || item?.shopId !== user.uid) {
           setNotOwned(true);
@@ -85,6 +102,7 @@ export default function EditShopItemScreen() {
             ? item.status
             : 'available',
         );
+        setLiveStatus((item.status ?? 'available') as ItemStatus);
         setLoading(false);
         setLoadError(false);
       },
@@ -144,6 +162,50 @@ export default function EditShopItemScreen() {
       notify('Changes not saved', 'Please try again.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!id || !user || notOwned) return;
+
+    // A piece that is spoken for still has to be handed over and taken back,
+    // and the booking it belongs to reads its name off its own copy but the
+    // counter screens read the item. Let it finish its rental first.
+    if (liveStatus !== 'available' && liveStatus !== 'cleaning' && liveStatus !== 'repair') {
+      notify('Still out on a rental', 'Finish or cancel its booking before deleting this piece.');
+      return;
+    }
+
+    setRemoving(true);
+    try {
+      // Locks are the dates a booking is holding. They are cleared when one
+      // is returned, declined or cancelled, so any left here means the piece
+      // is still committed to someone whatever its status says.
+      const held = await getDocs(
+        query(collection(db, 'itemLocks'), where('itemId', '==', id), limit(1)),
+      );
+      if (!held.empty) {
+        notify('Dates are still held', 'A booking is holding this piece. Cancel it first.');
+        return;
+      }
+
+      const confirmed = await confirmAction(
+        'Delete this item?',
+        `"${name.trim() || 'This piece'}" will be removed from your inventory and the storefront. Past rentals keep their own record of it.`,
+        { confirmLabel: 'Delete', destructive: true },
+      );
+      if (!confirmed) return;
+
+      removed.current = true;
+      await deleteDoc(doc(db, 'items', id));
+      notify('Item deleted', 'It is no longer in your inventory.');
+      router.replace('/(tabs)/(shop)/inventory' as Href);
+    } catch (error) {
+      removed.current = false;
+      console.error('Could not delete shop item:', error);
+      notify('Item not deleted', 'We could not remove this piece. Please try again.');
+    } finally {
+      setRemoving(false);
     }
   };
 
@@ -256,6 +318,21 @@ export default function EditShopItemScreen() {
           </View>
           <Button title="Save changes" loading={saving} onPress={save} />
         </Card>
+        <Card style={styles.dangerCard}>
+          <Text style={styles.dangerTitle}>Delete this item</Text>
+          <Text style={styles.hint}>
+            It leaves your inventory and the storefront for good. Bookings that already went out
+            keep their own record, so your sales figures are unaffected.
+          </Text>
+          <Button
+            title="Delete item"
+            variant="secondary"
+            icon="trash-outline"
+            loading={removing}
+            disabled={saving}
+            onPress={remove}
+          />
+        </Card>
       </ScrollView>
     </Screen>
   );
@@ -275,6 +352,8 @@ const styles = StyleSheet.create({
   amountInput: { flex: 1 },
   label: { color: colors.text, fontSize: 14, fontWeight: '600' },
   hint: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: -8 },
+  dangerCard: { gap: 11, marginTop: 17 },
+  dangerTitle: { color: colors.text, fontSize: 14, fontWeight: '700' },
   statuses: { flexDirection: 'row', gap: 8 },
   statusButton: { flex: 1, minHeight: 45, paddingHorizontal: 8 },
   errorText: { color: colors.muted, fontSize: 15, textAlign: 'center' },
