@@ -2,118 +2,117 @@
 
 ## Project Description
 
-Rentify is a mobile application developed to make clothing, gown, and costume rentals easier and more convenient. It connects customers with rental shops, allowing customers to browse available items, submit rental bookings, and communicate with shop owners.
+Rentify is a mobile application that allows customers to rent clothing, gowns, and other fashion items from different shops. It also provides shop owners with tools to manage their inventory, bookings, and sales.
 
-The application also provides shop owners with tools to manage their rental items, bookings, and sales.
+The application aims to make the rental process easier, more convenient, and more organized for both customers and shop owners.
 
 ## Project Objectives
 
-- To provide customers with an easy and convenient way to find and rent clothing, gowns, and costumes.
-- To help customers browse rental shops and available items in one application.
-- To simplify the rental booking process through online booking forms and date selection.
-- To provide communication between customers and shop owners through an in-app chat feature.
-- To help shop owners manage their rental inventory, customer bookings, and sales.
-- To provide a more organized and accessible rental management experience.
+- To provide a convenient platform for renting clothing and fashion items.
+- To allow customers to browse and search available rental items.
+- To help customers manage their rental bookings.
+- To provide shop owners with inventory and booking management tools.
+- To improve communication between customers and shop owners.
+- To organize rental transactions and sales records.
 
 ## Functional Requirements
 
 ### Customer Features
-- Register and log in to a customer account.
-- Browse available rental items and categories.
-- Search for rental items.
-- View shop profiles and rental information.
-- Add and manage favorite items through the wishlist.
-- Add items to the shopping cart.
-- Select individual items for checkout.
-- Choose rental dates using the date picker.
-- Complete the required per-gown rental forms.
-- Submit rental bookings.
-- Communicate with shop owners through chat.
-- View notifications.
-- Log out of the application.
+
+- Customer registration and login
+- Browse rental categories and items
+- Search for rental items
+- View shop profiles
+- Add items to wishlist
+- Add and select items in the shopping cart
+- Select rental dates using a date picker
+- Complete per-gown rental forms
+- Submit rental bookings
+- Chat with shop owners
+- Receive notifications
+- Logout
 
 ### Shop Owner Features
-- Register and log in to a shop owner account.
-- Access the owner dashboard.
-- Manage rental inventory.
-- Replace category photos.
-- View and manage customer bookings.
-- Monitor rental sales through the sales tracker.
-- Communicate with customers through chat.
-- View notifications.
-- Log out of the application.
+
+- Shop owner registration and login
+- View owner dashboard
+- Manage rental inventory
+- Replace category photos
+- Manage customer bookings
+- Track sales
+- Chat with customers
+- Receive notifications
+- Logout
 
 ## Technology Stack
 
-- **Frontend:** React Native
-- **Framework:** Expo
-- **Programming Language:** TypeScript
-- **Navigation:** Expo Router
-- **Backend and Database:** Firebase
-- **Development Environment:** Visual Studio Code
-- **Version Control:** Git and GitHub
+- React Native
+- Expo
+- TypeScript
+- Expo Router
+- Firebase
+- Visual Studio Code
+- Git and GitHub
 
 ## Installation and Setup
 
 ### Prerequisites
+
+Make sure the following are installed:
+
 - Node.js and npm
 - Visual Studio Code
 - Git
-- Expo Go or an Android emulator
+- Expo Go or Android Emulator
 
-### Steps
+### Clone the Repository
 
-1. Clone the repository:
+```bash
+git clone https://github.com/Ariiijen/Rentify.git
+```
 
-   ```bash
-   git clone https://github.com/Ariiijen/Rentify.git
-   ```
+### Navigate to the Project Folder
 
-2. Open the project folder:
+```bash
+cd Rentify
+```
 
-   ```bash
-   cd Rentify
-   ```
+### Install Dependencies
 
-3. Install the dependencies:
+```bash
+npm install
+```
 
-   ```bash
-   npm install
-   ```
+### Start the Application
 
-4. Configure the Firebase settings required by the application.
+```bash
+npx expo start
+```
 
-5. Start the application:
-
-   ```bash
-   npx expo start
-   ```
-
-6. Open the application using Expo Go, an Android emulator, or the available web option.
+Open the application using Expo Go, an Android emulator, or another supported development environment.
 
 ## Firebase Configuration
 
-Rentify uses Firebase as its backend service and database.
+Rentify uses Firebase for backend services and data storage.
 
-**Firebase Project Information**
+**Firebase Project Name:** Rentify
 
-- **Project Name:** Rentify
-- **Firebase Project ID:** `rentify-7a2b2`
+**Firebase Project ID:** rentify-7a2b2
 
-### Configuration Instructions
+To configure Firebase on another computer:
 
-1. Open the [Firebase Console](https://console.firebase.google.com/).
-2. Sign in using an authorized project account.
+1. Open the Firebase Console.
+2. Sign in using an authorized account.
 3. Open the Rentify Firebase project.
 4. Check the Firebase configuration used by the application.
-5. Make sure the required Firebase services and settings are available.
-6. Use the project's existing configuration when setting up the application on another computer.
+5. Make sure the required Firebase services and permissions are configured.
+6. Follow the existing project configuration when setting up the application.
 
-**Important:** Do not publish private credentials, service account keys, or other sensitive Firebase information in the repository.
+**Security Reminder:** Do not publish private credentials, service account keys, or sensitive configuration files in a public repository.
 
-## Screenshots
+## Application Screenshots
 
-Add actual screenshots of the application's main screens below.
+Add actual application screenshots in this section.
 
 - Customer Home Page
 - Login and Registration
@@ -129,21 +128,19 @@ Add actual screenshots of the application's main screens below.
 
 ## Demo Accounts
 
-The following accounts are provided for application testing.
+| Account Type | Email |
+|---|---|
+| Customer | lapura.princessmary23@gmail.com |
+| Shop Owner | lampadio.zoe18@gmail.com |
 
-| Account Type | Email | Password |
-
-| Customer | lapura.princessmary23@gmail.com | Shared demo password |
-| Shop Owner | lampadio.zoe18@gmail.com | Shared demo password |
-
-**Note:** Both demo accounts use the same password. Share the password separately with authorized testers instead of publishing it in a public repository.
+**Password:** Both demo accounts use the same password. Share it separately with authorized testers instead of publishing it in a public repository.
 
 ## Functionality Log
 
 The following functionalities have been tested in the Rentify application.
 
 | No. | Functionality | Testing Status |
-
+|---|---|---|
 | 1 | Customer Registration | Passed |
 | 2 | Owner Registration | Passed |
 | 3 | Login Authentication | Passed |
@@ -180,8 +177,8 @@ The following functionalities have been tested in the Rentify application.
 
 ## Repository
 
-GitHub Repository: https://github.com/Ariiijen/Rentify
+[Rentify GitHub Repository](https://github.com/Ariiijen/Rentify)
 
 ## License
 
-This project was developed for academic purposes.
+This project is developed for academic purposes.
